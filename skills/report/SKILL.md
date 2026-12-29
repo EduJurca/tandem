@@ -66,8 +66,9 @@ tidying it up, and name the message in `task.ref`. They recognise their own word
    (`~/.claude/tandem/reports/<name>`). Reports live in tandem's data dir, outside any repository:
    captures of a real app show real people's data.
 2. Read the source and write `report.json` in that folder (reference below).
-3. Take the captures. With the screen open in tandem's browser, `browser_take_screenshot` (it writes
-   under `~/.claude/tandem/output/`), then `tandem-report shot <name> <id> <image>`.
+3. Take the captures, marked (see "Marking the captures"). With the screen open in tandem's browser,
+   `browser_take_screenshot` (it writes under `~/.claude/tandem/output/`), then
+   `tandem-report shot <name> <id> <image>`.
 4. Read the code for each item and fill `check` and `kind`.
 5. `tandem-report check <name>` until it is clean.
 6. `tandem-report serve <name>` in the background → `serving:http://127.0.0.1:8799/`. Open that URL
@@ -81,6 +82,31 @@ tidying it up, and name the message in `task.ref`. They recognise their own word
    (`tandem-report shot <name> <id> <image> --after` prints the path to list). It moves to
    "Resueltos" with the screen before and after. If something remains, say it in
    `resolved.remaining`: it stays among the pending ones too.
+
+## Marking the captures: a red box and a text
+
+Every capture has what the item is about marked in red **and a text that says what happens there**.
+It is what helps most whoever has to program it: a box alone says where, not what.
+
+- **Solid box**: something that exists and changes, is wrong or is not needed.
+- **Dashed box with a pink background**: something missing, in the gap where it would go.
+- **The text**, white on red next to the box: one short sentence with the names as the screen shows
+  them. "Falta: casilla «No incluir en el modelo 347»", "Cambia: …", "Sobra: …". On the "now"
+  captures, what is new: "Ahora: …".
+- **The whole screen**, with its menu and title, not just the piece: it tells which screen to go to.
+- The text does not cover anything that has to be read to understand it.
+
+`tandem-report mark-script` prints the path of a script that draws them always the same. Load it in
+the page (`browser_run_code_unsafe`: `await page.addScriptTag({ path: '<that path>' })`) and call it
+with `browser_evaluate`:
+
+```js
+() => tandemMark([{ sel: '#model', text: 'Falta: casilla «…»', missing: true }])
+```
+
+`sel` is a selector of what is marked (the first one visible); `missing: true` draws the dashed box
+in the gap below it. It returns the selectors it did not find. It is only visual and goes away on
+reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
 
 ## The four pages
 
@@ -98,6 +124,7 @@ tidying it up, and name the message in `task.ref`. They recognise their own word
   "title": "Pendientes de la revisión de diciembre",
   "intro": "Optional paragraph under the title.",
   "source": { "name": "Revisión de diciembre", "kind": "Word", "date": "24/12/2026" },
+  "project": "/absolute/path/of/the/project",
   "groups": ["Facturación", "Laboral"],
   "items": [
     {
@@ -128,6 +155,9 @@ tidying it up, and name the message in `task.ref`. They recognise their own word
 ```
 
 Only `id`, `group`, `title`, `kind` and `task.asks` / `task.change` are required in an item.
+`project` is the folder the work is done in (the working directory of the Claude Code sessions; a list
+if there are several). With it, "En marcha" shows by itself the agents that are working there right
+now — their short description and how long they have been at it — and drops them when they finish.
 `status` is `open` (default), `closed` (closed or waiting for a reply), `deferred` or `other`
 (someone else has it). A `clarification` dated after the person's answer brings the question back
 as "to review".

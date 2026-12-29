@@ -12,7 +12,8 @@ Every item follows the same pattern:
 
 1. **The task**: what is asked, in the requester's words, and what has to change.
 2. **The related capture**: the screen it is about, as it is today (and the one that came with the
-   request, if there was one).
+   request, if there was one). What the item touches is marked on it with a red box and a text that
+   says what happens there; a dashed box means something that is missing.
 3. **The check against the code**, when Claude could read it: which files it read and what it found.
    An item whose code was not read is labelled "Sin verificar"; it is never presented as checked.
 
@@ -28,6 +29,10 @@ done it moves to "Resueltos" with the screen before and after, what was done and
 | Plan de hoy | The steps of the day: done, in progress or pending |
 | Tratando | What is open right now, each point with its question |
 | Pendientes | Every item as a card across the width. A bar of views with their counts (to answer, open, without a capture, unchecked, resolved), filters by group, kind and status, and a search box; the numbers of the summary table filter too. A card folds to one line (kind, title, group, reference, id); what you fold is remembered |
+
+When the report says which project it is about (`project` in `report.json`), "En marcha" lists the
+Claude Code agents working there at that moment — only their short description and how long they have
+been running — and removes them when they finish.
 
 The pages reload by themselves when Claude changes the data or adds a capture. If you are in the
 middle of writing an answer, they tell you instead of reloading. The interface is in Spanish for now.

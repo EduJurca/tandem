@@ -294,7 +294,7 @@ ${blocker(today)}
 <ul>${questions}</ul><p data-all-answered${today.points.length ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html">Contestar en Tratando →</a></section>
 <section class="panel"><h2>${esc(today.plan.title)}: ${done} de ${steps.length} pasos hechos</h2>
 ${stepList ? `<ul>${stepList}</ul>` : '<p>Sin plan por ahora.</p>'}<a class="go" href="plan.html">Ver el plan →</a></section>
-<section class="panel"><h2>En marcha</h2>${doing ? `<ul>${doing}</ul>` : '<p>Nada ahora mismo.</p>'}
+<section class="panel"><h2>En marcha</h2><ul data-agents hidden></ul>${doing ? `<ul>${doing}</ul>` : '<p data-nothing-running>Nada ahora mismo.</p>'}
 <a class="go" href="now.html#in-progress">Ver cómo va cada uno →</a></section>
 <section class="panel"><h2>${esc(report.title)}</h2>
 <p>${countsSentence(report)}</p>
@@ -366,7 +366,8 @@ ${blocker(today)}
 <section><h2>Para decidir</h2>
 ${today.points.map((p) => point(p, dir, items)).join('\n') || '<p class="empty-state">Nada por decidir ahora.</p>'}
 </section>
-<section id="in-progress"><h2>En marcha</h2><p class="sub">Decidido y haciéndose ahora.</p>${lines(today.in_progress)}</section>
+<section id="in-progress"><h2>En marcha</h2><p class="sub">Decidido y haciéndose ahora. Los agentes que están trabajando salen y se quitan solos.</p>
+<ul class="plain-list" data-agents hidden></ul>${today.in_progress.length ? lines(today.in_progress) : '<p class="empty-state" data-nothing-running>Nada ahora mismo.</p>'}</section>
 <section><h2>Decidido, sin nada que hacer</h2>${lines(today.decided)}</section>
 <section><h2>Aparcado</h2><p class="sub">No se toca hasta que se diga.</p>${lines(today.parked)}</section>
 <section><h2>${esc(today.done.title)} (${resolved.length})</h2><p class="sub">${today.done.sub ? `${esc(today.done.sub)} ` : ''}Cada fila lleva a su caja de «Resueltos» en Pendientes, con la pantalla de antes y la de ahora.</p>${table}</section>

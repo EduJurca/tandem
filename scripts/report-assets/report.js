@@ -318,10 +318,27 @@
     p.hidden = !message;
     p.textContent = message ? 'Los datos del reporte tienen un error y la página no se ha rehecho: ' + message : '';
   }
+  // Los agentes que están trabajando, en cada lista [data-agents]: qué hace cada uno y cuánto lleva.
+  function paintAgents(list) {
+    document.querySelectorAll('[data-agents]').forEach(function (ul) {
+      ul.textContent = '';
+      list.forEach(function (agent) {
+        var li = document.createElement('li'), b = document.createElement('b');
+        var minutes = Math.floor((Date.now() - new Date(agent.since)) / 60000);
+        b.textContent = 'Agente:';
+        li.appendChild(b);
+        li.appendChild(document.createTextNode(agent.what + (minutes >= 1 ? ' · lleva ' + minutes + ' min' : minutes === 0 ? ' · acaba de empezar' : '')));
+        ul.appendChild(li);
+      });
+      ul.hidden = !list.length;
+    });
+    document.querySelectorAll('[data-nothing-running]').forEach(function (p) { p.hidden = list.length > 0; });
+  }
   function look() {
     if (document.hidden) return;
     fetch('api/state', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
       showError(d.error);
+      paintAgents(d.agents || []);
       if (!seen) { seen = d; return; }
       if (d.pages[page] !== seen.pages[page]) {
         seen.pages[page] = d.pages[page];

@@ -16,7 +16,8 @@
 import { createReadStream, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
-import { IMAGE_RE, capturesSignature, loadReport, readQuestions } from './report-model.mjs';
+import { workingAgents } from './report-agents.mjs';
+import { IMAGE_RE, capturesSignature, loadReport, projectsOf, readQuestions } from './report-model.mjs';
 import { SECTIONS, renderSite, writeSite } from './report-render.mjs';
 
 export const DEFAULT_PORT = 8799;
@@ -146,6 +147,8 @@ export function createReportServer(dir, { port = DEFAULT_PORT, watchMs = 1000, l
   const site = join(dir, 'site');
   const captures = join(dir, 'captures');
   let lastError = '';
+  let projects = [];
+  let agents = { at: 0, list: [] };
   let signature = null;
   let timer = null;
   let boundPort = port;
@@ -155,6 +158,7 @@ export function createReportServer(dir, { port = DEFAULT_PORT, watchMs = 1000, l
     let result;
     try { result = build(dir); } catch (e) { result = { errors: [e.message], written: [] }; }
     lastError = result.errors.join(' · ');
+    if (result.loaded) projects = projectsOf(result.loaded.report);
     if (lastError) log(`report has errors, pages left as they were: ${lastError}`);
     else if (result.written.length) log(`rebuilt: ${result.written.join(', ')}`);
     return result;
@@ -179,10 +183,20 @@ export function createReportServer(dir, { port = DEFAULT_PORT, watchMs = 1000, l
     createReadStream(file).on('error', () => res.destroy()).pipe(res);
   }
 
+  // Cada página abierta pregunta cada 2 s: los agentes se miran como mucho una vez por segundo.
+  function workingNow() {
+    if (Date.now() - agents.at > 1000) {
+      let list = [];
+      try { list = workingAgents(projects); } catch { /* los ficheros de Claude Code no son una API */ }
+      agents = { at: Date.now(), list };
+    }
+    return agents.list;
+  }
+
   function state() {
     const pages = {};
     for (const [key, file] of SECTIONS) pages[key] = mtime(join(site, file));
-    return { pages, answers: mtime(join(dir, 'answers.json')), error: lastError };
+    return { pages, answers: mtime(join(dir, 'answers.json')), error: lastError, agents: workingNow() };
   }
 
   async function handle(req, res) {

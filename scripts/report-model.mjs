@@ -12,7 +12,7 @@
 // Las reglas de validate() son los requisitos mínimos de un reporte: si cambian, cambia la skill.
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { basename, join, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { dataDir } from './paths.mjs';
 
 // kind = qué concluyó la verificación contra el código (o que no la hubo).
@@ -203,7 +203,10 @@ function checkItem(item, i, report, dir, seen, issues) {
 
 function validateReport(report, dir, issues) {
   if (!isObj(report)) { issues.err('report.json', 'must be an object'); return; }
-  unknownKeys(report, ['title', 'intro', 'source', 'groups', 'items'], 'report.json', issues);
+  unknownKeys(report, ['title', 'intro', 'source', 'project', 'groups', 'items'], 'report.json', issues);
+  if (report.project !== undefined && !projectsOf(report).length) {
+    issues.err('report.json', 'project: the absolute path of the project the report is about (or a list of them)');
+  }
   if (!isStr(report.title)) issues.err('report.json', 'title is required');
   if (report.intro !== undefined && !isStr(report.intro)) issues.err('report.json', 'intro must be text');
   if (report.source !== undefined) {
@@ -278,6 +281,12 @@ function validateToday(today, report, dir, issues) {
   checkLines(today.decided, 'today.decided', issues, ['n', 'text']);
   checkLines(today.parked, 'today.parked', issues, ['n', 'text']);
   if (today.done !== undefined && (!isObj(today.done) || !isStr(today.done.title))) issues.err('today.done', 'needs a title');
+}
+
+// Las carpetas de proyecto del reporte (donde trabajan las sesiones de Claude Code): una ruta o varias.
+export function projectsOf(report) {
+  const list = Array.isArray(report?.project) ? report.project : [report?.project];
+  return list.every((p) => isStr(p) && isAbsolute(p)) ? list : [];
 }
 
 // Pura: las mismas reglas sobre objetos ya en memoria (dir sólo sirve para buscar las imágenes).

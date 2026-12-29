@@ -14,6 +14,7 @@ const TMP = mkdtempSync(join(tmpdir(), 'tandem-report-test-'));
 process.env.TANDEM_DATA_DIR = join(TMP, 'data');  // antes de cargar los módulos: el CLI escribe ahí
 
 const { loadReport, validate } = await import('../scripts/report-model.mjs');
+const { workingAgents, sessionsDirOf } = await import('../scripts/report-agents.mjs');
 const { renderSite, writeSite } = await import('../scripts/report-render.mjs');
 const { createReportServer } = await import('../scripts/report-server.mjs');
 const { main } = await import('../scripts/report.mjs');
@@ -98,6 +99,39 @@ process.stdout.write('[report model]\n');
   writeFileSync(join(dir, 'report.json'), '{');
   const broken = loadReport(dir);
   ok('broken JSON is an error with the file name, not a crash', broken.errors.length === 1 && broken.errors[0].startsWith('report.json: is not valid JSON'));
+}
+
+// ----- los agentes en marcha -----
+process.stdout.write('[report agents]\n');
+const PROJECT = join(TMP, 'el proyecto');
+const AGENTS_ENV = { CLAUDE_CONFIG_DIR: join(TMP, 'claude') };
+{
+  const now = Date.parse('2027-01-01T10:10:00Z');
+  const subagents = join(sessionsDirOf(PROJECT, AGENTS_ENV), 'sesion-1', 'subagents');
+  mkdirSync(subagents, { recursive: true });
+  const agent = (id, meta, ...lines) => {
+    const log = lines.length ? lines : [{ type: 'user', timestamp: '2027-01-01T10:00:00Z', message: 'el encargo entero' }];
+    writeFileSync(join(subagents, `agent-${id}.meta.json`), JSON.stringify(meta));
+    writeFileSync(join(subagents, `agent-${id}.jsonl`), `${log.map((l) => JSON.stringify(l)).join('\n')}\n{"otra":"línea"}\n`);
+  };
+  // El registro empieza con lo heredado de la conversación que lo lanzó, con la hora de ella.
+  agent('a1', { description: 'Revisar las remesas' },
+    { type: 'attachment', timestamp: '2027-01-01T09:00:00Z' }, { type: 'attachment', timestamp: '2027-01-01T09:00:00Z' },
+    { type: 'user', timestamp: '2027-01-01T10:05:00Z' }, { type: 'assistant', timestamp: '2027-01-01T10:06:00Z' });
+  agent('a2', { description: 'Capturar las pantallas' });
+  agent('a3', { description: 'Ya terminó', finished: true });
+  agent('a4', {});
+  writeFileSync(join(subagents, 'agent-a5.meta.json'), '{ a medio escribir');
+  const found = workingAgents([PROJECT], { env: AGENTS_ENV, now: Date.now() });
+  ok('the project folder maps to its sessions folder', sessionsDirOf('/Users/x/Mi proyecto', AGENTS_ENV).endsWith('-Users-x-Mi-proyecto'));
+  ok('working agents are listed oldest first, with their description', found.map((a) => a.what).join('|') === 'Capturar las pantallas|Agente sin descripción|Revisar las remesas');
+  ok('each one says since when', found[0].since === '2027-01-01T10:00:00Z');
+  ok('since when is its own task, not what it inherited from the session that launched it', found[2].since === '2027-01-01T10:05:00Z');
+  ok('only the description comes out, not what was asked', !JSON.stringify(found).includes('encargo'));
+  ok('a finished agent and a half-written file are left out', !found.some((a) => a.what === 'Ya terminó') && found.length === 3);
+  ok('an agent silent for more than 15 minutes is left out', workingAgents([PROJECT], { env: AGENTS_ENV, now: Date.now() + 16 * 60 * 1000 }).length === 0);
+  ok('a project without sessions, or a path that is not absolute, gives none', workingAgents([join(TMP, 'otro'), 'relativa'], { env: AGENTS_ENV, now }).length === 0);
+  ok('project must be an absolute path', has(errorsOf({ ...minimal(), project: 'relativa/ruta' }), 'project:') && errorsOf({ ...minimal(), project: [PROJECT] }).length === 0);
 }
 
 // ----- las páginas -----
@@ -198,6 +232,14 @@ process.stdout.write('[report server]\n');
   ok('answers are listed', Object.keys((await call('/api/answers')).data.answers).sort().join() === 'fis-01,t-subir,t-sufijo');
   ok('an answer is removed', (await call('/api/answers?id=t-subir', { method: 'DELETE' })).data.removed === 't-subir' && !(await call('/api/answers')).data.answers['t-subir']);
 
+  // Sin proyecto no hay agentes; con él, salen en el estado que piden las páginas.
+  ok('state: no project, no agents', (await call('/api/state')).data.agents.length === 0);
+  process.env.CLAUDE_CONFIG_DIR = AGENTS_ENV.CLAUDE_CONFIG_DIR;
+  writeFileSync(join(dir, 'report.json'), JSON.stringify({ ...example(), project: PROJECT }));
+  server.rebuild();
+  await new Promise((r) => setTimeout(r, 1100));
+  ok('state: the agents working in the report\'s project', (await call('/api/state')).data.agents.map((a) => a.what).join('|') === 'Capturar las pantallas|Agente sin descripción|Revisar las remesas');
+  delete process.env.CLAUDE_CONFIG_DIR;
   const state = (await call('/api/state')).data;
   ok('state: the four pages, the answers and no error', Object.keys(state.pages).join() === 'index,plan,now,items' && state.answers !== '' && state.error === '');
 
@@ -243,6 +285,7 @@ process.stdout.write('[report cli]\n');
   const answers = JSON.parse((await run('answers', 'prueba')).out);
   ok('answers: nothing answered, one question waiting', answers.answered.length === 0 && answers.unanswered.map((u) => u.id).join() === 'fis-01');
   ok('a path works as well as a name', (await run('check', dir)).code === 0);
+  ok('mark-script prints the script that marks a screen', existsSync((await run('mark-script')).out) && (await run('mark-script')).out.endsWith('mark.js'));
   ok('an unknown command fails', (await run('nope')).code === 1);
 }
 

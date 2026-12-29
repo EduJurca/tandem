@@ -188,6 +188,34 @@ try {
   await go(`${url}index.html`);
   ok('index: only the unanswered question is listed', await evaluate(`[...document.querySelectorAll('[data-question]:not([hidden])')].map((l) => l.dataset.question).join()`) === 't-sufijo');
 
+  // Marcar una pantalla antes de capturarla: recuadro y texto, y se quita.
+  await evaluate(readFileSync(join(ROOT, 'scripts', 'report-assets', 'mark.js'), 'utf8'));
+  const lost = await evaluate(`tandemMark([{ sel: 'h1', text: 'Cambia: el título' }, { sel: '.panel', text: 'Falta: un botón', missing: true }, { sel: '#no-such' }])`);
+  ok('mark: a box and a text per mark, and what was not found comes back', lost.join() === '#no-such' && await evaluate(`document.querySelectorAll('[data-tandem-mark]').length`) === 4);
+  ok('mark: solid for what exists, dashed for what is missing', await evaluate(`(() => { const m = [...document.querySelectorAll('[data-tandem-mark]')]; return m[0].style.borderStyle === 'solid' && m[2].style.borderStyle === 'dashed' && m[1].textContent === 'Cambia: el título'; })()`));
+  ok('mark: the text stays on screen', await evaluate(`[...document.querySelectorAll('[data-tandem-mark]')].every((m) => { const r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })`));
+  await evaluate(`tandemMark([])`);
+  ok('mark: an empty list removes them', await evaluate(`document.querySelectorAll('[data-tandem-mark]').length`) === 0);
+
+  // Los agentes que están trabajando en el proyecto del reporte salen solos en «En marcha» y se quitan al acabar.
+  const project = join(tmp, 'proyecto');
+  process.env.CLAUDE_CONFIG_DIR = join(tmp, 'claude');
+  const subagents = join(tmp, 'claude', 'projects', project.replace(/[^A-Za-z0-9]/g, '-'), 'sesion', 'subagents');
+  mkdirSync(subagents, { recursive: true });
+  writeFileSync(join(subagents, 'agent-x1.meta.json'), JSON.stringify({ description: 'Capturar las pantallas' }));
+  writeFileSync(join(subagents, 'agent-x1.jsonl'), `${JSON.stringify({ type: 'attachment', timestamp: new Date(Date.now() - 40 * 60000).toISOString() })}\n${JSON.stringify({ type: 'user', timestamp: new Date(Date.now() - 3 * 60000).toISOString() })}\n`);
+  report.project = project;
+  writeFileSync(reportFile, JSON.stringify(report, null, 2));
+  await go(`${url}index.html`);
+  await until(() => evaluate(`document.querySelector('.panel [data-agents] li')?.textContent`), 'the working agent to show on the index', 10000);
+  ok('index: a working agent shows with what it does and how long', /^Agente:Capturar las pantallas · lleva [34] min$/.test(await evaluate(`document.querySelector('.panel [data-agents] li').textContent`)));
+  await go(`${url}now.html`);
+  await until(() => evaluate(`!document.querySelector('#in-progress [data-agents]').hidden`), 'the working agent to show in Tratando', 10000);
+  ok('now: the agent is listed in "En marcha" too', await evaluate(`document.querySelector('#in-progress [data-agents] li').textContent.includes('Capturar las pantallas')`));
+  writeFileSync(join(subagents, 'agent-x1.meta.json'), JSON.stringify({ description: 'Capturar las pantallas', finished: true }));
+  await until(() => evaluate(`document.querySelector('#in-progress [data-agents]').hidden`), 'the finished agent to go away', 10000);
+  ok('now: the agent goes away when it finishes', true);
+
   // Al día sola: cambia el dato, la página se rehace y recarga.
   await go(`${url}items.html`);
   report.title = 'Pendientes con otro título';
