@@ -158,9 +158,11 @@ function summaryTable(report) {
   const at = (group, key) => count.get(`${group}\n${key}`) || 0;
   const head = columns.map(([k, label]) => `<th scope="col" class="c-${k}">${esc(label)}</th>`).join('');
   const rows = report.groups.map((g) => {
-    const cells = columns.map(([k]) => `<td class="c-${k}">${at(g, k) || '·'}</td>`).join('');
+    // Cada número es un botón: filtra las tarjetas por ese grupo y ese estado.
+    const cells = columns.map(([k, label]) => `<td class="c-${k}">${at(g, k)
+      ? `<button type="button" class="cell" data-cell-group="${esc(g)}" data-cell-state="${k}" title="Ver ${esc(label.toLowerCase())} de ${esc(g)}">${at(g, k)}</button>` : '·'}</td>`).join('');
     const total = columns.reduce((sum, [k]) => sum + at(g, k), 0);
-    return `<tr><th scope="row">${esc(g)}</th>${cells}<td class="tot">${total}</td></tr>`;
+    return `<tr><th scope="row"><button type="button" class="cell" data-cell-group="${esc(g)}" title="Ver sólo ${esc(g)}">${esc(g)}</button></th>${cells}<td class="tot">${total}</td></tr>`;
   }).join('');
   const foot = columns.map(([k]) => `<td class="tot c-${k}">${report.groups.reduce((sum, g) => sum + at(g, k), 0)}</td>`).join('');
   return '<div class="table-wrap"><table class="summary">'
@@ -177,8 +179,15 @@ function countsSentence(report) {
     + `${n('deferred')} aplazada${n('deferred') === 1 ? '' : 's'} y ${n('other')} que lleva otra persona.`;
 }
 
-function filterButton(name, value, label, n, attr = '') {
-  return `<button type="button" data-filter="${name}" data-value="${esc(value)}" aria-pressed="false">${esc(label)} <span${attr}>${n}</span></button>`;
+// Una vista es una pregunta de quien revisa («¿qué me toca contestar?»), con su número. Las que
+// están a cero no salen; las que dependen de las respuestas las pone al día el guion de la página.
+function viewButton(key, label, n, attr = '') {
+  return `<button type="button" data-view="${key}" aria-pressed="${key === 'all'}"${n === 0 && key !== 'all' ? ' hidden' : ''}>${esc(label)} <span${attr}>${n}</span></button>`;
+}
+
+function filterSelect(name, label, options) {
+  return `<select data-filter="${name}" aria-label="${esc(label)}"><option value="">${esc(label)}</option>`
+    + `${options.map(([value, text, n]) => `<option value="${esc(value)}">${esc(text)} (${n})</option>`).join('')}</select>`;
 }
 
 function groupSection(title, items, dir) {
@@ -198,7 +207,7 @@ function itemsPage({ dir, report }) {
   const resolved = items.filter((it) => it.resolved);
   const partly = resolved.filter((it) => it.resolved.remaining).length;
   const withQuestion = pending.filter((it) => it.question).length;
-  const byState = countBy(items, stateOf);
+  const byStatus = countBy(pending, (it) => it.status);
   const byGroup = countBy(pending, (it) => it.group);
   const byKind = countBy(pending, (it) => it.kind);
   const changes = pending.filter((it) => it.kind !== 'decide');
@@ -213,13 +222,17 @@ function itemsPage({ dir, report }) {
     resolvedSection = `<section id="resolved"><h2>Resueltos (${resolved.length} de ${items.length})</h2><p class="sub">${esc(sub)}</p>`
       + `<div class="resolved-list">${resolved.map((it) => resolvedBox(it, dir)).join('\n')}</div></section>`;
   }
-  const statusButtons = Object.entries(STATUSES).map(([k, label]) => filterButton('status', k, label, byState.get(k) || 0)).join('')
-    + filterButton('status', 'resolved', 'Resueltos', resolved.length);
-  const groupButtons = groups.map((g) => filterButton('group', g, g, byGroup.get(g) || 0)).join('');
-  const kindButtons = Object.entries(KINDS).filter(([k]) => byKind.get(k)).map(([k, label]) => filterButton('kind', k, label, byKind.get(k))).join('');
-  const questionButtons = filterButton('q', 'unanswered', 'Sin contestar', withQuestion, ' data-q-count="unanswered"')
-    + filterButton('q', 'answered', 'Contestadas', 0, ' data-q-count="answered"')
-    + filterButton('q', 'review', 'Aclaradas por revisar', 0, ' data-q-count="review"');
+  const views = viewButton('all', 'Todo', pending.length)
+    + viewButton('unanswered', 'Por contestar', withQuestion, ' data-q-count="unanswered"')
+    + viewButton('answered', 'Contestadas', 0, ' data-q-count="answered"')
+    + viewButton('review', 'Aclaradas por revisar', 0, ' data-q-count="review"')
+    + viewButton('open', 'Abiertas', pending.filter((it) => it.status === 'open').length)
+    + viewButton('no-shot', 'Sin captura', pending.filter((it) => !todayShot(dir, it.id)).length)
+    + viewButton('unchecked', 'Sin verificar', byKind.get('unchecked') || 0)
+    + viewButton('resolved', 'Resueltos', resolved.length);
+  const selects = filterSelect('group', 'Grupo', groups.filter((g) => byGroup.get(g)).map((g) => [g, g, byGroup.get(g)]))
+    + filterSelect('kind', 'Tipo', Object.entries(KINDS).filter(([k]) => byKind.get(k)).map(([k, label]) => [k, label, byKind.get(k)]))
+    + filterSelect('status', 'Estado', Object.entries(STATUSES).filter(([k]) => byStatus.get(k)).map(([k, label]) => [k, label, byStatus.get(k)]));
   const withShot = items.filter((it) => todayShot(dir, it.id)).length;
 
   return `<div class="wrap">
@@ -238,14 +251,9 @@ ${summaryTable(report)}
 <p class="no-server" id="no-server" hidden>Las respuestas no se pueden guardar: la página se ha abierto sin su servidor.</p>
 </header>
 </div>
-<nav class="filters" aria-label="Filtros"><div class="wrap">
-<div class="row line"><button type="button" id="fold" aria-expanded="true" aria-controls="filters-body">Filtros</button><p id="count" aria-live="polite"></p><span class="active" id="active"></span><button type="button" id="clear" hidden>Quitar filtros</button><button type="button" id="fold-all">Plegar todas</button><button type="button" id="unfold-all">Desplegar todas</button><span class="answered-count" data-answered>Contestadas 0 de ${withQuestion}</span></div>
-<div id="filters-body">
-<div class="row"><span class="label">Estado</span>${statusButtons}</div>
-<div class="row"><span class="label">Grupo</span>${groupButtons}</div>
-<div class="row"><span class="label">Tipo</span>${kindButtons}</div>
-<div class="row"><span class="label">Preguntas</span>${questionButtons}</div>
-</div>
+<nav class="filters" aria-label="Vistas y filtros"><div class="wrap">
+<div class="row"><span class="views">${views}</span><span class="tools">${selects}<input type="search" id="search" placeholder="Buscar…" aria-label="Buscar en las tarjetas"></span></div>
+<div class="row line"><p id="count" aria-live="polite"></p><span class="active" id="active"></span><button type="button" id="clear" hidden>Quitar filtros</button><span class="folds"><button type="button" id="fold-all">Plegar todas</button><button type="button" id="unfold-all">Desplegar todas</button></span><span class="answered-count" data-answered>Contestadas 0 de ${withQuestion}</span></div>
 </div></nav>
 <main class="wrap">
 ${resolvedSection}
