@@ -328,7 +328,8 @@
     // Lo terminado que falta por mirar: en su pestaña y en el inicio. No cuenta como pregunta.
     document.querySelectorAll('[data-reviews]').forEach(function (s) {
       var left = s.dataset.reviews.split(' ').filter(function (id) { return id && !saved[id]; }).length, panel = s.closest('[data-review-panel]');
-      s.textContent = left; if (panel) panel.hidden = !left;
+      s.textContent = left;
+      if (panel) { panel.querySelector('.go').hidden = !left; panel.querySelector('[data-nothing-left]').hidden = left > 0; }
     });
     // Sin nada que contestar, el inicio no manda a contestar: lleva a lo que está en marcha.
     document.querySelectorAll('[data-go-answer]').forEach(function (a) { a.hidden = !missing.length; });

@@ -69,6 +69,8 @@ function quote(item, dir, open) {
   });
   const own = item.capture?.source;
   for (const rel of own === undefined ? [] : Array.isArray(own) ? own : [own]) parts.push(sourceShot(rel));
+  const from = item.task.source;
+  if (from) parts.unshift(`<p class="from">Sacado de <b>${esc(from.document)}</b>${from.place ? ` · ${esc(from.place)}` : ''}</p>`);
   if (!parts.length) return '';
   return `<details class="quote"${open ? ' open' : ''}><summary>Lo que dice la fuente, tal cual</summary><div class="quote-body">${parts.join('')}</div></details>`;
 }
@@ -323,9 +325,10 @@ function homePage({ report, today }) {
 <header class="page-head"><h1>Inicio</h1><p class="lead">Cómo va el día, de un vistazo.</p></header>
 ${blocker(today)}
 <div class="home">
-<section class="panel p-line p-answers"><h2>Esperan tu respuesta: <span data-unanswered>${waiting}</span></h2>
+<div class="halves"><section class="panel p-line p-answers"><h2>Esperan tu respuesta: <span data-unanswered>${waiting}</span></h2>
 <ul data-question-list${waiting ? '' : ' hidden'}>${questions}</ul><p data-all-answered${waiting ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html#decide" data-go-answer${waiting ? '' : ' hidden'}>Contestar en Tareas →</a><a class="go" href="now.html#in-progress" data-go-running${waiting ? ' hidden' : ''}>Ver lo que está en marcha →</a></section>
-${today.review.length ? `<section class="panel p-line" data-review-panel><h2>Hecho, por revisar: <span${reviewIds(today)}>${today.review.length}</span></h2><p>No se sube hasta que digas que está bien.</p><a class="go" href="now.html#review">Revisar →</a></section>\n` : ''}<section class="panel p-plan"><h2>${esc(today.plan.title)}: ${done} de ${steps.length} pasos hechos</h2>
+<section class="panel p-line p-review" data-review-panel><h2>Por revisar: <span${reviewIds(today)}>${today.review.length}</span></h2><p data-nothing-left${today.review.length ? ' hidden' : ''}>Nada por revisar.</p><a class="go" href="now.html#review"${today.review.length ? '' : ' hidden'}>Revisar lo hecho →</a></section></div>
+<section class="panel p-plan"><h2>${esc(today.plan.title)}: ${done} de ${steps.length} pasos hechos</h2>
 ${stepList ? `<ul>${stepList}</ul>` : '<p>Sin plan por ahora.</p>'}<a class="go" href="plan.html">Ver el plan →</a></section>
 <section class="panel p-running"><h2>En marcha</h2>${doing ? `<ul>${doing}</ul>${rest > 0 ? `<p class="rest">y ${rest} más</p>` : ''}` : '<p>Nada ahora mismo.</p>'}
 <div data-agents-box hidden><h3>Agentes trabajando ahora</h3><ul data-agents></ul></div>

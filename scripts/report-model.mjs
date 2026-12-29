@@ -164,7 +164,13 @@ function checkItem(item, i, report, dir, seen, issues) {
   // 1. La tarea.
   if (!isObj(item.task)) issues.err(where, 'task is required: what is asked and what has to change');
   else {
-    unknownKeys(item.task, ['asks', 'change', 'ref', 'n', 'quote'], `${where}.task`, issues);
+    unknownKeys(item.task, ['asks', 'change', 'ref', 'n', 'quote', 'source'], `${where}.task`, issues);
+    // De qué documento salió la tarea y de qué parte, para poder enseñárselo a otra persona.
+    if (item.task.source !== undefined) {
+      const from = item.task.source;
+      if (!isObj(from) || !isStr(from.document) || (from.place !== undefined && !isStr(from.place))) issues.err(where, 'task.source needs document (its name) and, if known, place (where in it)');
+      else unknownKeys(from, ['document', 'place'], `${where}.task.source`, issues);
+    }
     if (!isStr(item.task.asks)) issues.err(where, 'task.asks is required: what is asked, in the requester\'s terms');
     if (!isStr(item.task.change)) issues.err(where, 'task.change is required: what has to change, or what stays open');
     if (item.task.ref !== undefined && !isStr(item.task.ref)) issues.err(where, 'task.ref must be text');
