@@ -29,7 +29,7 @@ export const STATUSES = { open: 'Abiertas', closed: 'Cerradas o a la espera', de
 export const STATUS_CHIP = { closed: 'Cerrada', deferred: 'Aplazada', other: 'La lleva otro' };
 export const STEP_STATES = { done: 'Hecho', doing: 'En marcha', todo: 'Pendiente' };
 
-// Las pestañas de «Tratando» se abren por su nombre en la dirección: un punto no puede llamarse igual.
+// Las pestañas de «Tareas» se abren por su nombre en la dirección: un punto no puede llamarse igual.
 export const NOW_PART_KEYS = ['decide', 'in-progress', 'decided', 'parked', 'done'];
 export const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const IMAGE_RE = /\.(png|jpe?g|webp|gif)$/i;

@@ -1,4 +1,4 @@
-// report-render.mjs — las cuatro páginas del reporte (Inicio, Plan de hoy, Tratando, Pendientes) a
+// report-render.mjs — las cuatro páginas del reporte (Inicio, Plan de hoy, Tareas, Pendientes) a
 // partir del modelo ya validado. Cada página lleva dentro sus estilos y su guion: se abre sola.
 // Todo el texto que viene de los datos pasa por esc().
 
@@ -16,7 +16,7 @@ const JS = readFileSync(join(ASSETS, 'report.js'), 'utf8');
 export const SECTIONS = [
   ['index', 'index.html', 'Inicio'],
   ['plan', 'plan.html', 'Plan de hoy'],
-  ['now', 'now.html', 'Tratando'],
+  ['now', 'now.html', 'Tareas'],
   ['items', 'items.html', 'Pendientes'],
 ];
 
@@ -296,7 +296,7 @@ function blocker(today) {
 const stepState = (s) => `<span class="step-state ${s.status}">${STEP_STATES[s.status]}</span>`;
 
 // Las preguntas que van dentro de una tarjeta pendiente. También son algo para decidir: salen en
-// «Tratando» y cuentan en el inicio y en la barra, igual que los puntos de hoy.
+// «Tareas» y cuentan en el inicio y en la barra, igual que los puntos de hoy.
 const itemQuestions = (report) => report.items.filter((it) => isPending(it) && it.question);
 
 // Lo del día de un vistazo: el bloqueo, lo que falta por contestar, el plan, lo que está en marcha y las cuentas.
@@ -313,7 +313,7 @@ function homePage({ report, today }) {
 ${blocker(today)}
 <div class="home">
 <section class="panel p-answers"><h2>Esperan tu respuesta: <span data-unanswered>${waiting}</span></h2>
-<ul data-question-list${waiting ? '' : ' hidden'}>${questions}</ul><p data-all-answered${waiting ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html#decide" data-go-answer${waiting ? '' : ' hidden'}>Contestar en Tratando →</a><a class="go" href="now.html#in-progress" data-go-running${waiting ? ' hidden' : ''}>Ver lo que está en marcha →</a></section>
+<ul data-question-list${waiting ? '' : ' hidden'}>${questions}</ul><p data-all-answered${waiting ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html#decide" data-go-answer${waiting ? '' : ' hidden'}>Contestar en Tareas →</a><a class="go" href="now.html#in-progress" data-go-running${waiting ? ' hidden' : ''}>Ver lo que está en marcha →</a></section>
 <section class="panel p-plan"><h2>${esc(today.plan.title)}: ${done} de ${steps.length} pasos hechos</h2>
 ${stepList ? `<ul>${stepList}</ul>` : '<p>Sin plan por ahora.</p>'}<a class="go" href="plan.html">Ver el plan →</a></section>
 <section class="panel p-running"><h2>En marcha</h2><ul data-agents hidden></ul>${doing ? `<ul>${doing}</ul>` : '<p data-nothing-running>Nada ahora mismo.</p>'}
@@ -387,7 +387,7 @@ function point(p, dir, items, answers) {
     + `${questionForm(p.id, { ...p.question, context: p.proposal }, dir)}</article>`;
 }
 
-// La pregunta de una tarjeta, en «Tratando»: lo que pide, su fuente y su captura, y la misma pregunta
+// La pregunta de una tarjeta, en «Tareas»: lo que pide, su fuente y su captura, y la misma pregunta
 // (mismo id: contestarla aquí o en su tarjeta es lo mismo). Como los puntos de hoy, sólo mientras
 // espera respuesta: ya contestada, el guion de la página la quita de «Para decidir». Un punto de hoy
 // pasa entonces a «Decidido» como contestado; ésta (`data-from-item`) se queda en su tarjeta.
@@ -431,12 +431,12 @@ function nowPage({ dir, report, today, answers }) {
   const counts = { decide: today.points.length + itemQuestions(report).length, 'in-progress': today.in_progress.length, decided: today.decided.length, parked: today.parked.length, done: resolved.length };
   return `<main class="wrap">
 <header class="page-head">
-<h1>Tratando</h1>
+<h1>Tareas</h1>
 <p class="lead">Lo que está abierto ahora mismo, con lo que se propone en cada punto. Se contesta aquí: marca una opción y «Guardar» (la primera es la recomendada). La página se pone al día sola. <strong data-answered></strong></p>
 <p class="no-server" id="no-server" hidden>Las respuestas no se pueden guardar: la página se ha abierto sin su servidor.</p>
 </header>
 ${blocker(today)}
-<nav class="tabs" aria-label="Partes de Tratando">${NOW_PARTS.map(([key, label]) => `<a href="#${key}" data-tab="${key}">${esc(key === 'done' ? today.done.title : label)} `
+<nav class="tabs" aria-label="Partes de Tareas">${NOW_PARTS.map(([key, label]) => `<a href="#${key}" data-tab="${key}">${esc(key === 'done' ? today.done.title : label)} `
     + `<span${key === 'in-progress' ? ` data-running-count data-lines="${today.in_progress.length}"` : key === 'decide' ? ' data-unanswered' : key === 'decided' ? ` data-decided-count data-lines="${today.decided.length}"` : ''}>${counts[key]}</span></a>`).join('')}</nav>
 <section data-part="decide">
 ${[...today.points.map((p) => point(p, dir, items, answers)), ...itemQuestions(report).map((it) => itemPoint(it, dir))].join('\n') || '<p class="empty-state">Nada por decidir ahora.</p>'}
@@ -444,6 +444,7 @@ ${today.points.length || itemQuestions(report).length ? '<p class="empty-state" 
 </section>
 <section data-part="in-progress" hidden><p class="sub">Decidido y haciéndose ahora. Los agentes que están trabajando salen y se quitan solos. Con «Añadir Comentario» les dejas una aclaración o un detalle: se la pasa la sesión que los lanzó.</p>
 <ul class="plain-list agents" data-agents="boxes" hidden></ul>${running}
+<div class="notes-review" data-answered-notes hidden><h3>Tus comentarios</h3><p class="sub">Los de las últimas 24 horas a quien ya ha terminado, con lo que se te contestó.</p><ul class="plain-list agents"></ul></div>
 <div class="notes-review" data-review hidden><h3>Para la revisión</h3><p class="sub">Notas que no llegaron a pasarse: quien las iba a recibir terminó antes.</p><ul class="plain-list agents"></ul></div></section>
 <section data-part="decided" hidden><p class="sub">Decidido, sin nada que hacer. Lo último, arriba.</p>
 <ul class="plain-list waiting-session" data-answered-waiting hidden></ul>${decided}</section>
@@ -452,7 +453,7 @@ ${today.points.length || itemQuestions(report).length ? '<p class="empty-state" 
 </main>`;
 }
 
-// «Tratando» va en pestañas, una parte cada vez: su clave (la del enlace, now.html#clave) y su rótulo.
+// «Tareas» va en pestañas, una parte cada vez: su clave (la del enlace, now.html#clave) y su rótulo.
 export const NOW_PARTS = [['decide', 'Para decidir'], ['in-progress', 'En marcha'], ['decided', 'Decidido'], ['parked', 'Aparcado'], ['done', 'Hecho']];
 
 // La barra de arriba, con el apartado actual marcado y cuántas preguntas de hoy faltan por contestar.
@@ -492,7 +493,7 @@ export function renderSite(loaded) {
   return {
     'index.html': shell('index', 'Inicio', homePage(loaded), loaded),
     'plan.html': shell('plan', loaded.today.plan.title, planPage(loaded), loaded),
-    'now.html': shell('now', 'Tratando', nowPage(loaded), loaded),
+    'now.html': shell('now', 'Tareas', nowPage(loaded), loaded),
     'items.html': shell('items', 'Pendientes', itemsPage(loaded), loaded),
   };
 }

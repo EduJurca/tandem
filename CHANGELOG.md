@@ -8,7 +8,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/); semantic versio
 - **Reports** (`/tandem:report`, the `tandem:report` skill). A list of requests — a Word, a PDF, notes — becomes a
   local page to review with whoever asked. Every item follows one pattern: the task, its related capture and, when
   the code could be read, the check against it (what was read, what was found). Open decisions are closed
-  questions answered on the page; the answers come back as a file. Four pages (Inicio, Plan de hoy, Tratando,
+  questions answered on the page; the answers come back as a file. Four pages (Inicio, Plan de hoy, Tareas,
   Pendientes) that reload by themselves when the data changes. Reports live in the data dir
   (`~/.claude/tandem/reports/<name>`), outside any repository. The server listens on `127.0.0.1`, answers only
   its own page (Host, Origin and Sec-Fetch-Site are checked on every request, pages and captures included) and

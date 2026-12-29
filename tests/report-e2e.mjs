@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { browserWsUrl, connect } from '../scripts/cdp.mjs';
-import { readMessages, updateMessage } from '../scripts/report-messages.mjs';
+import { localIso, readMessages, updateMessage } from '../scripts/report-messages.mjs';
 import { createReportServer } from '../scripts/report-server.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -195,7 +195,7 @@ try {
   ok('items: a capture opens in the viewer', await evaluate(`document.getElementById('viewer').open`));
   await evaluate(`document.getElementById('viewer').click()`);
 
-  // Tratando: contestar baja el número de la barra.
+  // Tareas: contestar baja el número de la barra.
   await go(`${url}now.html`);
   ok('now: three questions wait: two points and the one of a card', await evaluate(`document.querySelector('.menu .badge').textContent`) === '3' && await evaluate(`document.querySelector('[data-tab="decide"] span').textContent`) === '3');
   await evaluate(`(() => { const f = document.querySelector('#t-subir form.q'); f.querySelector('input[value="1"]').click(); f.requestSubmit(); })()`);
@@ -203,11 +203,11 @@ try {
   ok('now: the badge goes down to two', await evaluate(`document.querySelector('.menu .badge').textContent`) === '2');
   // La pregunta de una tarjeta se contesta también aquí, y vale para su tarjeta.
   await evaluate(`(() => { const f = document.querySelector('#fis-01 form.q'); f.querySelector('input[value="1"]').click(); f.requestSubmit(); })()`);
-  await until(() => evaluate(`document.querySelector('#fis-01').classList.contains('is-answered')`), 'the card\'s question to be answered from Tratando');
+  await until(() => evaluate(`document.querySelector('#fis-01').classList.contains('is-answered')`), 'the card\'s question to be answered from Tareas');
   ok('now: the question of a card is answered here', JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8')).answers['fis-01'].option === 1 && await evaluate(`document.querySelector('.menu .badge').textContent`) === '1');
   ok('now: answered here, it stays in sight until the page is loaded again', await evaluate(`!document.querySelector('#fis-01').hidden`));
   await go(`${url}now.html`);
-  await until(() => evaluate(`document.querySelector('#fis-01').hidden`), 'the answered question of a card to leave Tratando');
+  await until(() => evaluate(`document.querySelector('#fis-01').hidden`), 'the answered question of a card to leave Tareas');
   ok('now: an answered question of a card is not listed, and the tab counts what waits', await evaluate(`!document.querySelector('#t-sufijo').hidden && document.querySelector('[data-tab="decide"] span').textContent === document.querySelector('.menu .badge').textContent`));
   // Un punto de hoy ya contestado sale de «Para decidir» y espera en «Decidido», con lo que se dijo.
   ok('now: an answered point of today leaves «Para decidir» too', await evaluate(`document.querySelector('#t-subir').hidden`));
@@ -239,7 +239,7 @@ try {
   await until(() => evaluate(`document.querySelector('#t-subir-2').classList.contains('is-answered')`), 'the new question to be answered');
   ok('now: answering the new question takes the marks away', await evaluate(`[...document.querySelectorAll('#t-subir-2 .new-mark')].every((n) => n.hidden)`));
 
-  // Con todo contestado: Tratando abre «En marcha» y el inicio lleva a lo que está en marcha.
+  // Con todo contestado: Tareas abre «En marcha» y el inicio lleva a lo que está en marcha.
   const pendingIds = await evaluate(`document.querySelector('.menu').dataset.questions.split(' ').filter(Boolean)`);
   // (sin la aclaración posterior del ejemplo, que haría volver un punto «por revisar»)
   for (const p of today.points) delete p.clarification;
@@ -248,8 +248,8 @@ try {
   // (las peticiones salen de la página sin esperar: se espera a verlas guardadas)
   await until(() => { const saved = JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8')).answers; return pendingIds.every((id) => saved[id]); }, 'every question to be answered');
   await go(`${url}now.html`);
-  await until(() => evaluate(`!document.querySelector('section[data-part="in-progress"]').hidden`), 'Tratando to open on «En marcha» when nothing waits');
-  ok('now: with nothing to answer, Tratando opens on «En marcha»', await evaluate(`document.querySelector('[data-tab="in-progress"]').getAttribute('aria-current') === 'true' && document.querySelector('[data-tab="decide"] span').textContent === '0'`));
+  await until(() => evaluate(`!document.querySelector('section[data-part="in-progress"]').hidden`), 'Tareas to open on «En marcha» when nothing waits');
+  ok('now: with nothing to answer, Tareas opens on «En marcha»', await evaluate(`document.querySelector('[data-tab="in-progress"]').getAttribute('aria-current') === 'true' && document.querySelector('[data-tab="decide"] span').textContent === '0'`));
   await evaluate(`location.hash = '#decide'`);
   await until(() => evaluate(`!document.querySelector('section[data-part="decide"]').hidden`), 'the «Para decidir» tab');
   ok('now: «Para decidir» says there is nothing to decide', await evaluate(`!document.querySelector('[data-nothing-to-decide]').hidden && !document.querySelector('section[data-part="decide"] .point:not([hidden])')`));
@@ -285,7 +285,7 @@ try {
   ok('index: a working agent shows with what it does and how long', /^Agente:Capturar las pantallas · lleva [34] min$/.test(await evaluate(`document.querySelector('.panel [data-agents] li').textContent`)));
   await go(`${url}now.html#in-progress`);
   const running = `section[data-part="in-progress"]`;
-  await until(() => evaluate(`!document.querySelector('${running} [data-agents]').hidden`), 'the working agent to show in Tratando', 10000);
+  await until(() => evaluate(`!document.querySelector('${running} [data-agents]').hidden`), 'the working agent to show in Tareas', 10000);
   ok('now: the agent has its own box: what, when it started, how long, last sign', /^Capturar las pantallasEmpezó a las \d+:\d\d · lleva [34] min · última señal hace \d+ (s|min)$/.test(await evaluate(`(() => { const li = document.querySelector('${running} [data-agents] li'); return li.querySelector('b').textContent + li.querySelector('.when').textContent; })()`)));
   ok('now: the box reads as a box: its name in bold, its own font', await evaluate(`(() => { const b = getComputedStyle(document.querySelector('${running} [data-agents] li b')); return Number(b.fontWeight) >= 700 && !/mono/i.test(b.fontFamily) && b.display === 'block'; })()`));
   ok('now: the tab counts the live agents too', await evaluate(`document.querySelector('[data-tab="in-progress"] span').textContent`) === '2');
@@ -321,6 +321,20 @@ try {
   await evaluate(`document.querySelector('${box} .cancel').click()`);
   await until(() => evaluate(`!document.querySelector('${running} [data-review]').hidden`), 'the note that was not passed on to wait for the review', 10000);
   ok('now: a note the agent never got stays under «Para la revisión», and counts', await evaluate(`(() => { const r = document.querySelector('${running} [data-review]'); return r.querySelector('li b').textContent === 'Capturar las pantallas' && r.querySelector('.note-text').textContent === 'Y los colores del pie' && r.querySelectorAll('li').length === 1 && document.querySelector('[data-tab="in-progress"] span').textContent === '2'; })()`));
+  const kept = `${running} [data-answered-notes]`;
+  ok('now: the note that was passed on stays with its reply under «Tus comentarios», and does not count', await evaluate(`(() => { const k = document.querySelector('${kept}'); return !k.hidden && k.querySelectorAll('li').length === 1 && k.querySelector('li b').textContent === 'Capturar las pantallas' && k.querySelector('.note-text').textContent === 'Revisa también los bordes' && k.querySelector('.note-reply').textContent.endsWith('Lo miro al acabar la tabla.') && getComputedStyle(k.querySelector('.note-reply')).whiteSpace.startsWith('pre-line'); })()`));
+  // La última arriba, y pasado un día ya no sale.
+  const notesFile = join(dir, 'messages.json');
+  const stamp = (hours) => localIso(new Date(Date.now() - hours * 3600000));
+  const withOld = JSON.parse(readFileSync(notesFile, 'utf8'));
+  const old = (id, hours) => ({ id, agent: { id: 'x0', what: `Hace ${hours} h` }, line: null, text: 'x', date: stamp(hours), status: 'done', delivered: stamp(hours), done: stamp(hours) });
+  withOld.messages.unshift(old('m-00000001', 25), old('m-00000002', 23));
+  writeFileSync(notesFile, JSON.stringify(withOld));
+  await until(() => evaluate(`document.querySelectorAll('${kept} li').length === 2`), 'the older note to show', 10000);
+  ok('now: «Tus comentarios» keeps one day, the latest on top', await evaluate(`[...document.querySelectorAll('${kept} li b')].map((b) => b.textContent).join('|')`) === 'Capturar las pantallas|Hace 23 h');
+  withOld.messages = withOld.messages.filter((m) => !m.id.startsWith('m-0000000'));
+  writeFileSync(notesFile, JSON.stringify(withOld));
+  await until(() => evaluate(`document.querySelectorAll('${kept} li').length === 1`), 'the older notes to go', 10000);
   await evaluate(`document.querySelector('${running} [data-review] .unsend').click()`);
   await until(() => evaluate(`document.querySelector('${running} [data-review]').hidden`), 'the removed note to go away');
   ok('now: removing it takes it out of the file too', readMessages(dir).length === 1);
@@ -352,7 +366,7 @@ try {
   await call('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
   await go(cameFrom);
 
-  // Tratando en pestañas: una parte cada vez, por la dirección; atrás funciona.
+  // Tareas en pestañas: una parte cada vez, por la dirección; atrás funciona.
   const visibleParts = () => evaluate(`[...document.querySelectorAll('section[data-part]:not([hidden])')].map((s) => s.dataset.part).join()`);
   ok('now: only the part named in the address shows', await visibleParts() === 'in-progress' && await evaluate(`document.querySelector('.tabs [aria-current]').dataset.tab`) === 'in-progress');
   await evaluate(`document.querySelector('[data-tab="parked"]').click()`);

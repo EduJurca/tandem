@@ -224,7 +224,7 @@
     document.querySelectorAll('[data-go-answer]').forEach(function (a) { a.hidden = !missing.length; });
     document.querySelectorAll('[data-go-running]').forEach(function (a) { a.hidden = missing.length > 0; });
   }
-  // Contestada: la pregunta se recoge. Sólo en las tarjetas; en «Tratando» se queda entera.
+  // Contestada: la pregunta se recoge. Sólo en las tarjetas; en «Tareas» se queda entera.
   function collapse(form, yes) {
     var box = boxOf(form), isCard = box.classList.contains('card');
     if (!isCard) yes = false;
@@ -287,7 +287,7 @@
       }).catch(function (err) { say(form, err.message || 'No se ha podido quitar.', 'bad'); });
     });
   });
-  // En «Tratando › Para decidir» sólo sale lo que espera respuesta (o vuelve por revisar). Lo que se
+  // En «Tareas › Para decidir» sólo sale lo que espera respuesta (o vuelve por revisar). Lo que se
   // contesta aquí mismo se queda a la vista hasta recargar: no desaparece al guardar. Un punto de hoy ya
   // contestado pasa a «Decidido», arriba, hasta que la sesión lo recoja; la pregunta de una tarjeta se
   // queda en su tarjeta.
@@ -368,12 +368,12 @@
     p.textContent = message ? 'Los datos del reporte tienen un error y la página no se ha rehecho: ' + message : '';
   }
   // Los agentes que están trabajando, en cada lista [data-agents]: qué hace cada uno y cuánto lleva.
-  // En «Tratando» cada uno va en su caja, con cuándo empezó y su última señal.
+  // En «Tareas» cada uno va en su caja, con cuándo empezó y su última señal.
   function ago(iso) {
     var seconds = Math.max(0, Math.floor((Date.now() - new Date(iso)) / 1000));
     return seconds < 60 ? seconds + ' s' : Math.floor(seconds / 60) + ' min';
   }
-  // ----- Notas a un agente (o sobre una línea escrita a mano), desde «Tratando › En marcha». La página
+  // ----- Notas a un agente (o sobre una línea escrita a mano), desde «Tareas › En marcha». La página
   // sólo las guarda: se las pasa la sesión que lanzó al agente, que marca cada una. Lo que se está
   // escribiendo se recuerda: ni un refresco ni que el agente acabe en ese momento lo borran.
   var NOTES = 'api/messages', notes = [], working = [], targets = {}, waitingReview = 0;
@@ -408,8 +408,18 @@
     if (m.reply) box.appendChild(el('p', 'note-reply', 'Contestación' + clock(m.reply.date) + ': ' + m.reply.text));
     return box;
   }
-  // Bajo su destinatario, cada nota con su estado. Las que no llegaron a pasarse y ya no tienen a
-  // quién (el agente terminó) se quedan en «Para la revisión».
+  // Bajo su destinatario, cada nota con su estado. Cuando el destinatario ya no está en la página (el
+  // agente terminó), las que no llegaron a pasarse se quedan en «Para la revisión», y las demás, con su
+  // contestación, en «Tus comentarios» durante un día: si no, la contestación se iría con el agente.
+  var DAY = 24 * 60 * 60 * 1000;
+  function lastMoment(m) { return Math.max.apply(null, [m.date, m.delivered, m.done, m.reply && m.reply.date].map(function (d) { return +new Date(d) || 0; })); }
+  function listNotes(box, list) {
+    var ul = box.querySelector('ul'); ul.textContent = '';
+    list.forEach(function (m) {
+      var li = el('li'); li.appendChild(el('b', '', m.agent ? m.agent.what : m.line ? m.line.text : '')); li.appendChild(noteLine(m)); ul.appendChild(li);
+    });
+    box.hidden = !list.length;
+  }
   function paintNotes() {
     if (!reviewBox) return;
     var shown = {};
@@ -417,12 +427,12 @@
       var list = targets[key].list; list.textContent = '';
       notes.forEach(function (m) { if (keyOf(m) === key) { shown[m.id] = true; list.appendChild(noteLine(m)); } });
     });
-    var left = notes.filter(function (m) { return m.status === 'sent' && !shown[m.id]; }), ul = reviewBox.querySelector('ul');
-    ul.textContent = '';
-    left.forEach(function (m) {
-      var li = el('li'); li.appendChild(el('b', '', m.agent ? m.agent.what : m.line ? m.line.text : '')); li.appendChild(noteLine(m)); ul.appendChild(li);
-    });
-    reviewBox.hidden = !left.length;
+    var orphans = notes.filter(function (m) { return !shown[m.id]; });
+    var left = orphans.filter(function (m) { return m.status === 'sent'; });
+    listNotes(reviewBox, left);
+    // Lo último, arriba. No suma en la pestaña: ya no hay nada en marcha.
+    listNotes(document.querySelector('[data-answered-notes]'), orphans.filter(function (m) { return m.status !== 'sent' && Date.now() - lastMoment(m) < DAY; })
+      .sort(function (a, b) { return lastMoment(b) - lastMoment(a); }));
     waitingReview = left.length; countRunning();
   }
   function loadNotes() {
@@ -513,7 +523,7 @@
     countRunning(); paintNotes();
   }
 
-  // ----- «Tratando» en pestañas: una parte cada vez. La dirección dice cuál (now.html#in-progress), así
+  // ----- «Tareas» en pestañas: una parte cada vez. La dirección dice cuál (now.html#in-progress), así
   // que el botón de atrás funciona; un enlace a un punto abre la pestaña que lo contiene y baja hasta él.
   var tabs = [].slice.call(document.querySelectorAll('.tabs [data-tab]'));
   function showPart(fallback) {
