@@ -134,6 +134,7 @@ try {
   const shown = () => evaluate(`[...document.querySelectorAll('.card:not([hidden])')].map((c) => c.id).join()`);
   const pick = (name, value) => evaluate(`(() => { const s = document.querySelector('select[data-filter="${name}"]'); s.value = '${value}'; s.dispatchEvent(new Event('change')); })()`);
   ok('items: the views bar is in sight, with its numbers', await evaluate(`(() => { const v = document.querySelector('[data-view="open"]'); return v.offsetHeight > 0 && v.textContent.trim() === 'Abiertas 3'; })()`));
+  ok('items: the arrow of a select is drawn with room on both sides', await evaluate(`(() => { const s = getComputedStyle(document.querySelector('select[data-filter="group"]')); return s.appearance === 'none' && parseFloat(s.paddingRight) >= 30 && s.backgroundImage.startsWith('url(') && s.backgroundPositionX.includes('11px'); })()`));
   ok('items: a view at zero is not shown', await evaluate(`document.querySelector('[data-view="review"]').hidden && !document.querySelector('[data-view="answered"]').hidden`));
   await evaluate(`document.querySelector('[data-view="answered"]').click()`);
   ok('items: the "answered" view leaves the answered card', await shown() === 'fis-01');
