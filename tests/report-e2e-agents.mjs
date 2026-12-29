@@ -6,7 +6,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { localIso, readMessages, updateMessage } from '../scripts/report-messages.mjs';
-import { sleep, testInBrowser, until } from './report-browser.mjs';
+import { testInBrowser, until } from './report-browser.mjs';
 
 await testInBrowser('report e2e, agents', async ({ ok, url, dir, tmp, report, reportFile, evaluate, go, loads }) => {
   // Los agentes que están trabajando en el proyecto del reporte salen solos en «En marcha» y se quitan al acabar.
@@ -21,13 +21,12 @@ await testInBrowser('report e2e, agents', async ({ ok, url, dir, tmp, report, re
   await go(`${url}index.html`);
   await until(() => evaluate(`document.querySelector('.panel [data-agents] li')?.textContent`), 'the working agent to show on the index', 10000);
   ok('index: a working agent shows with what it does and how long', /^Capturar las pantallas · lleva [34] min$/.test(await evaluate(`document.querySelector('.panel [data-agents] li').textContent`)));
-  ok('index: the agents come under the tasks, with their own link, and the bar says how many', await evaluate(`(() => { const box = document.querySelector('[data-agents-box]'); return !box.hidden && box.querySelector('a.go').getAttribute('href') === 'agents.html' && document.querySelector('.menu [data-agent-count]').textContent === '1' && !document.querySelector('.menu [data-agent-count]').hidden; })()`));
+  ok('index: the agents come under the tasks, with their own title', await evaluate(`(() => { const box = document.querySelector('.p-running [data-agents-box]'), tasks = document.querySelector('.p-running > ul'); return !box.hidden && box.querySelector('h3').textContent === 'Agentes trabajando ahora' && tasks.getBoundingClientRect().bottom <= box.getBoundingClientRect().top; })()`));
   await go(`${url}now.html#in-progress`);
-  ok('now: only tasks, and its tab does not count the agents', await evaluate(`!document.querySelector('[data-agents]') && document.querySelector('[data-tab="in-progress"] span').textContent === '1' && document.querySelector('section[data-part="in-progress"] li[data-line] .say').textContent === 'Añadir Comentario'`));
-  ok('now: a row of one line keeps the button off its edges', await evaluate(`(() => { const li = document.querySelector('section[data-part="in-progress"] li[data-line]'), r = li.querySelector('.say').getBoundingClientRect(), l = li.getBoundingClientRect(); return r.top - l.top >= 8 && l.bottom - r.bottom >= 8; })()`));
-  await go(`${url}agents.html`);
-  const running = 'main';
-  await until(() => evaluate(`!document.querySelector('${running} [data-agents]').hidden`), 'the working agent to show on its page', 10000);
+  const running = 'section[data-part="in-progress"]';
+  await until(() => evaluate(`!!document.querySelector('${running} [data-agents] li')`), 'the working agent to show in «En marcha»', 10000);
+  ok('now: the tasks first and the agents under them, with their own title; the tab counts both', await evaluate(`(() => { const line = document.querySelector('${running} li[data-line]').getBoundingClientRect(), box = document.querySelector('${running} [data-agents-box]'); return !box.hidden && line.bottom <= box.getBoundingClientRect().top && document.querySelector('[data-tab="in-progress"] span').textContent === '2'; })()`));
+  ok('now: a row of one line keeps the button off its edges', await evaluate(`(() => { const li = document.querySelector('${running} li[data-line]'), r = li.querySelector('.say').getBoundingClientRect(), l = li.getBoundingClientRect(); return r.top - l.top >= 8 && l.bottom - r.bottom >= 8; })()`));
   ok('agents: the agent has its own box: what, when it started, how long, last sign', /^Capturar las pantallasEmpezó a las \d+:\d\d · lleva [34] min · última señal hace \d+ (s|min)$/.test(await evaluate(`(() => { const li = document.querySelector('${running} [data-agents] li'); return li.querySelector('b').textContent + li.querySelector('.when').textContent; })()`)));
   ok('agents: the box reads as a box: its name in bold, its own font', await evaluate(`(() => { const b = getComputedStyle(document.querySelector('${running} [data-agents] li b')); return Number(b.fontWeight) >= 700 && !/mono/i.test(b.fontFamily) && b.display === 'block'; })()`));
   // Escribirle a un agente. Lo que se está escribiendo aguanta una recarga; enviada, sale con su estado.
@@ -86,15 +85,12 @@ await testInBrowser('report e2e, agents', async ({ ok, url, dir, tmp, report, re
   await evaluate(`document.querySelector('${running} [data-review] .unsend').click()`);
   await until(() => evaluate(`document.querySelector('${running} [data-review]').hidden`), 'the removed note to go away');
   ok('agents: removing it takes it out of the file too', readMessages(dir).length === 1);
-  await until(() => evaluate(`document.querySelector('${running} [data-agents]').hidden`), 'the finished agent to go away', 10000);
-  ok('agents: the agent goes away when it finishes, and the count with it', await evaluate(`document.querySelector('.menu [data-agent-count]').hidden && !document.querySelector('[data-no-agents]').hidden`));
-  // Cada comentario en su página: el de una tarea, en Tareas.
+  await until(() => evaluate(`document.querySelector('${running} [data-agents-box]').hidden`), 'the finished agent to go away', 10000);
+  ok('agents: the agent goes away when it finishes, and the count with it', await evaluate(`document.querySelector('[data-tab="in-progress"] span').textContent`) === '1');
+  // El comentario a una tarea que ya no está en marcha se queda, y cuenta, como el de un agente.
   const both = JSON.parse(readFileSync(notesFile, 'utf8'));
   both.messages.push({ id: 'm-00000003', agent: null, line: { n: 1, text: 'Una tarea que ya no está' }, text: 'x', date: stamp(1), status: 'sent' });
   writeFileSync(notesFile, JSON.stringify(both));
-  await sleep(2500);
-  ok('agents: a note on a task does not show here', await evaluate(`document.querySelector('[data-review]').hidden && document.querySelectorAll('${kept} li').length === 1`));
-  await go(`${url}now.html#in-progress`);
-  await until(() => evaluate(`!document.querySelector('[data-review]').hidden`), 'the note on a task to show in Tareas');
-  ok('now: it shows here and counts, and the one to the agent does not', await evaluate(`document.querySelector('[data-review] li b').textContent === 'Una tarea que ya no está' && document.querySelector('[data-answered-notes]').hidden && document.querySelector('[data-tab="in-progress"] span').textContent === '2'`));
+  await until(() => evaluate(`!document.querySelector('[data-review]').hidden`), 'the note on a task to wait for the review', 10000);
+  ok('now: a note on a task that is gone waits for the review and counts', await evaluate(`document.querySelector('[data-review] li b').textContent === 'Una tarea que ya no está' && document.querySelector('[data-tab="in-progress"] span').textContent === '2'`));
 });

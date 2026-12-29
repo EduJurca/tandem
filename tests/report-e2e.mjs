@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// report-e2e.mjs — el reporte de ejemplo en un Chrome de verdad: las cinco páginas cargan sin errores,
+// report-e2e.mjs — el reporte de ejemplo en un Chrome de verdad: las cuatro páginas cargan sin errores,
 // se contesta y se quita una respuesta, las pestañas y los filtros filtran, y la página se rehace sola al
 // cambiar los datos. Los agentes y los comentarios, en report-e2e-agents.mjs; un reporte largo, en
 // report-e2e-long.mjs.
@@ -13,7 +13,7 @@ const SHOTS = process.env.REPORT_E2E_SHOTS || '';
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 await testInBrowser('report e2e', async ({ ok, url, dir, report, reportFile, todayFile, call, evaluate, go, screenshot, problems, loads }) => {
-  for (const page of ['index', 'plan', 'now', 'items', 'agents']) {
+  for (const page of ['index', 'plan', 'now', 'items']) {
     problems.length = 0;
     await go(`${url}${page}.html`);
     ok(`${page}.html loads without errors${problems.length ? `: ${problems.join(' | ')}` : ''}`, problems.length === 0);
@@ -247,7 +247,7 @@ await testInBrowser('report e2e', async ({ ok, url, dir, report, reportFile, tod
   for (const width of [1288, 760, 400]) {
     await size(width);
     const wide = [];
-    for (const name of ['index.html', 'plan.html', 'now.html', 'items.html', 'items.html?view=all', 'agents.html']) {
+    for (const name of ['index.html', 'plan.html', 'now.html', 'items.html', 'items.html?view=all']) {
       await go(`${url}${name}`);
       if (await evaluate(`document.documentElement.scrollWidth > innerWidth`)) wide.push(name);
     }
@@ -279,7 +279,7 @@ await testInBrowser('report e2e', async ({ ok, url, dir, report, reportFile, tod
   await go(`${url}index.html`);
   await evaluate(`document.querySelector('.panel a[href="now.html#in-progress"]').click()`);
   await until(async () => (await evaluate(`document.documentElement.dataset.page`)) === 'now' && await visibleParts() === 'in-progress', 'the index link to land on its tab');
-  ok('index: "Ver las tareas en marcha" lands on the "En marcha" tab', true);
+  ok('index: "Ver lo que está en marcha" lands on the "En marcha" tab', true);
 
   // Al día sola: cambia el dato, la página se rehace y recarga.
   await go(`${url}items.html`);

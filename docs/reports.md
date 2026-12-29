@@ -33,9 +33,8 @@ done it moves to "Resueltos" with the screen before and after, what was done and
 | Plan de hoy | The steps of the day: done, in progress or pending |
 | Tareas | What is open right now, one part at a time in tabs: to decide (each point with its question, and the questions that go inside an item), in progress, decided, parked, done |
 | Resumen | On top, a summary: the report's intro and a table with how many items each group has in each status, whose numbers lead to them. Scrolling down lands on the list: every item as a card across the width, in tabs by status with their counts (open, closed or waiting, deferred, someone else's, resolved, all; and to answer, while something waits), filters by group and kind, and a search box. Ten per section and a button for the rest. A card folds to one line (kind, title, group, reference, id); what you fold is remembered, and the tab and the group go in the address |
-| Agentes | The Claude Code agents working in the project right now, and what you wrote to them |
 
-When the report says which project it is about (`project` in `report.json`), "Agentes" lists the
+When the report says which project it is about (`project` in `report.json`), "Tareas › En marcha" lists, under the tasks, the
 Claude Code agents working there at that moment — only their short description, when they started, how
 long they have been running and their last sign of life — and removes them when they finish.
 
@@ -91,7 +90,7 @@ The format of the two data files and the rules for writing them are in the
 - It answers only its own page: every request (pages and captures too, not just the answers) must
   carry the server's own `Host`, and no foreign `Origin` or `Sec-Fetch-Site`. Without that, a website
   could read your captures by pointing a name of its own at `127.0.0.1`.
-- It serves the five pages and the images under `captures/`, nothing else: not the data files, not
+- It serves the four pages and the images under `captures/`, nothing else: not the data files, not
   the answers, no folder listings.
 - Like the debugging port, it has no password: any program on your computer can read the report while
   it is being served. Stop the server when the review is over.

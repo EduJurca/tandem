@@ -170,7 +170,7 @@ process.stdout.write('[report render]\n');
   report.title = 'Título con "comillas" & <b>';
   writeFileSync(join(dir, 'report.json'), JSON.stringify(report));
   const pages = renderSite(loadReport(dir));
-  ok('five pages', Object.keys(pages).join() === 'index.html,plan.html,now.html,items.html,agents.html');
+  ok('four pages', Object.keys(pages).join() === 'index.html,plan.html,now.html,items.html');
   ok('text from the data is escaped', !pages['items.html'].includes('<script>alert(1)') && pages['items.html'].includes('&lt;script&gt;alert(1)'));
   ok('the title is escaped in <title> and <h1>', pages['items.html'].includes('<h1>Título con &quot;comillas&quot; &amp; &lt;b&gt;</h1>'));
   ok('the item with captures/<id>.png shows it', /id="fac-01"[^>]*>/.test(pages['items.html']) && /<article class="card" id="fac-01"[\s\S]*?<\/dl>[\s\S]*?<figure class="shot today">[\s\S]*?<\/article>/.test(pages['items.html']));
@@ -183,7 +183,7 @@ process.stdout.write('[report render]\n');
   const tab = (key) => pages['items.html'].match(new RegExp(`<button type="button" data-view="${key}"( hidden)?>([^<]*) <span[^>]*>(\\d+)</span>(?:<small>([^<]*)</small>)?`))?.slice(1).join('|');
   ok('a tab per status with the numbers of the table; what is resolved in part counts where it is left', tab('open') === '|Abiertas|3|' && tab('closed') === '|Cerradas o a la espera|1|' && tab('deferred') === ' hidden|Aplazadas|0|' && tab('resolved') === '|Resueltos|0|+1 en parte' && tab('all') === '|Todo|5|');
   ok('the counts are labels that lead to their tab, on the index and on the summary; what has none is not said', ['index.html', 'items.html'].every((name) => pages[name].includes('<p class="chips"><a class="tally c-open" href="items.html?view=open">3 abiertas</a><a class="tally c-closed" href="items.html?view=closed">1 cerrada o a la espera</a><a class="tally c-other" href="items.html?view=other">1 la lleva otro</a></p>')));
-  ok('the agents have their own page, and Tareas only has tasks', pages['agents.html'].includes('data-agents="boxes"') && pages['agents.html'].includes('data-review="agent"') && !/<ul[^>]* data-agents/.test(pages['now.html']));
+  ok('the agents go in «En marcha», under the tasks and with their own title', /<section data-part="in-progress" hidden>[\s\S]*data-line=[\s\S]*<h3>Agentes trabajando ahora<\/h3>[\s\S]*data-agents="boxes"[\s\S]*<section data-part="decided"/.test(pages['now.html']) && !pages['index.html'].includes('agents.html'));
   ok('the plan leads to the tasks and the tasks to the summary', pages['plan.html'].includes('<a class="next" href="now.html">Ver las tareas →</a>') && pages['now.html'].includes('<a class="next" href="items.html">Ver el resumen →</a>'));
   ok('every resolved box can be folded too', (pages['items.html'].match(/<article class="resolved[^>]*><div class="top"><button type="button" class="fold"/g) || []).length === (pages['items.html'].match(/<article class="resolved/g) || []).length && pages['items.html'].includes('<article class="resolved'));
   ok('every card carries the check against the code or says there was none',
@@ -235,15 +235,15 @@ process.stdout.write('[report render]\n');
     && realPages['now.html'].includes('<div class="thread"><div class="me">') && realPages['now.html'].includes('Decidido.</li>'));
   writeFileSync(join(dir, 'report.json'), JSON.stringify(report));
   writeFileSync(join(dir, 'today.json'), JSON.stringify(exampleToday()));
-  ok('in progress: each line by hand can take a note, and unsent notes have a place', pages['now.html'].includes('<li data-line="') && pages['now.html'].includes('<div class="notes-review" data-review="line" hidden><h3>Para la revisión</h3>') && pages['now.html'].includes('<div class="notes-review" data-answered-notes hidden><h3>Tus comentarios</h3>'));
+  ok('in progress: each line by hand can take a note, and unsent notes have a place', pages['now.html'].includes('<li data-line="') && pages['now.html'].includes('<div class="notes-review" data-review hidden><h3>Para la revisión</h3>') && pages['now.html'].includes('<div class="notes-review" data-answered-notes hidden><h3>Tus comentarios</h3>'));
   ok('the page is called Tareas on the bar, its title and its heading, and its file is still now.html', pages['now.html'].includes('<h1>Tareas</h1>') && /<title>Tareas · /.test(pages['now.html']) && /<a href="now\.html"[^>]*>Tareas/.test(pages['index.html']) && !Object.values(pages).some((html) => html.replace(/<(script|style)>[\s\S]*?<\/\1>/g, '').includes('Tratando')));
-  ok('first write: five files', writeSite(dir, pages).length === 5);
+  ok('first write: four files', writeSite(dir, pages).length === 4);
   ok('site/ and its pages are for their owner only', process.platform === 'win32' || ((statSync(join(dir, 'site')).mode & 0o777) === 0o700 && (statSync(join(dir, 'site', 'index.html')).mode & 0o777) === 0o600));
   ok('second write: nothing changes', writeSite(dir, pages).length === 0);
 
   rmSync(join(dir, 'today.json'));
   const alone = renderSite(loadReport(dir));
-  ok('without today.json the five pages are still there', Object.keys(alone).length === 5 && alone['plan.html'].includes('Sin plan por ahora.'));
+  ok('without today.json the four pages are still there', Object.keys(alone).length === 4 && alone['plan.html'].includes('Sin plan por ahora.'));
   ok('without points, the question of a card still counts on the bar and on the index', alone['index.html'].includes('data-unanswered title="Preguntas sin contestar">1<') && alone['index.html'].includes('<li data-question="fis-01"><a href="now.html#fis-01">'));
   ok('the question of a card is in Tareas too, with the same id', /<section data-part="decide">\s*<article class="point" id="fis-01" data-from-item>[\s\S]*<form class="q" data-id="fis-01"/.test(alone['now.html']) && alone['now.html'].includes('<a href="#decide" data-tab="decide">Para decidir <span data-unanswered>1</span></a>'));
   ok('and the page can say there is nothing left once it is answered', alone['now.html'].includes('<p class="empty-state" data-nothing-to-decide hidden>Nada por decidir ahora.</p>') && pages['now.html'].includes('<p class="empty-state" data-nothing-to-decide hidden>'));
@@ -284,7 +284,7 @@ process.stdout.write('[report server]\n');
 
   ok('it builds on start', errors.length === 0 && existsSync(join(dir, 'site', 'items.html')));
   ok('/ is the index', (await call('/')).text.includes('data-page="index"'));
-  ok('the five pages are served', (await Promise.all(['index', 'plan', 'now', 'items', 'agents'].map((p) => call(`/${p}.html`)))).every((r) => r.status === 200 && r.type.startsWith('text/html')));
+  ok('the four pages are served', (await Promise.all(['index', 'plan', 'now', 'items'].map((p) => call(`/${p}.html`)))).every((r) => r.status === 200 && r.type.startsWith('text/html')));
   ok('a capture is served as an image', (await call('/captures/fac-01.png')).type === 'image/png');
 
   // Sólo las páginas y las imágenes: los datos no salen como ficheros.
@@ -366,7 +366,7 @@ process.stdout.write('[report server]\n');
   writeFileSync(join(dir, 'report.json'), JSON.stringify({ ...example(), project: PROJECT, intro: 'Otra introducción.' }));
   server.rebuild();
   ok('state: another content, another stamp; the same content, the same', (await call('/api/state')).data.pages.items !== oldStamp && (await call('/api/state')).data.pages.items === await stamp('items'));
-  ok('state: the five pages, the answers and no error', Object.keys(state.pages).join() === 'index,plan,now,items,agents' && state.answers !== '' && state.error === '');
+  ok('state: the four pages, the answers and no error', Object.keys(state.pages).join() === 'index,plan,now,items' && state.answers !== '' && state.error === '');
 
   // Datos rotos: se dice, no se corta la conexión y no se pisa nada.
   const good = readFileSync(join(dir, 'report.json'), 'utf8');

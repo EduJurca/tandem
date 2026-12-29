@@ -472,18 +472,17 @@
     p.hidden = !message;
     p.textContent = message ? 'Los datos del reporte tienen un error y la página no se ha rehecho: ' + message : '';
   }
-  // Los agentes que están trabajando, en cada lista [data-agents]: qué hace cada uno y cuánto lleva. En su
-  // página cada uno va en su caja, con cuándo empezó y su última señal.
+  // Los agentes que están trabajando, en cada lista [data-agents]: qué hace cada uno y cuánto lleva. En
+  // «Tareas» cada uno va en su caja, con cuándo empezó y su última señal.
   function ago(iso) {
     var seconds = Math.max(0, Math.floor((Date.now() - new Date(iso)) / 1000));
     return seconds < 60 ? seconds + ' s' : Math.floor(seconds / 60) + ' min';
   }
-  // ----- Comentarios a un agente (en «Agentes») o sobre una tarea en marcha (en «Tareas»). La página
+  // ----- Comentarios a un agente o sobre una tarea, desde «Tareas › En marcha». La página
   // sólo las guarda: se las pasa la sesión que lanzó al agente, que marca cada una. Lo que se está
   // escribiendo se recuerda: ni un refresco ni que el agente acabe en ese momento lo borran.
   var NOTES = 'api/messages', notes = [], working = [], targets = {}, waitingReview = 0;
   var reviewBox = document.querySelector('[data-review]');
-  function kindOf(m) { return m.agent ? 'agent' : 'line'; }
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
   function draft(key, value) {
     var k = 'report-note:' + document.title + ':' + key;
@@ -544,8 +543,7 @@
       var list = targets[key].list; list.textContent = '';
       notes.forEach(function (m) { if (keyOf(m) === key) { shown[m.id] = true; list.appendChild(noteLine(m)); } });
     });
-    // Cada página, los suyos: los de un agente en «Agentes» y los de una tarea en «Tareas».
-    var orphans = notes.filter(function (m) { return !shown[m.id] && kindOf(m) === reviewBox.dataset.review; });
+    var orphans = notes.filter(function (m) { return !shown[m.id]; });
     var left = orphans.filter(function (m) { return m.status === 'sent'; });
     listNotes(reviewBox, left);
     // Lo último, arriba. No suma en la pestaña: ya no hay nada en marcha.
@@ -589,13 +587,12 @@
     });
     loadNotes();
   }
-  // El número de la pestaña «En marcha»: las tareas y los comentarios por revisar. Los agentes, en la barra.
+  // El número de la pestaña «En marcha»: las tareas, los agentes en vivo y los comentarios por revisar.
   function countRunning() {
-    document.querySelectorAll('[data-nothing-running]').forEach(function (p) { p.hidden = waitingReview > 0; });
-    document.querySelectorAll('[data-running-count]').forEach(function (s) { s.textContent = Number(s.dataset.lines) + waitingReview; });
-    document.querySelectorAll('[data-agent-count]').forEach(function (s) { s.textContent = working.length; s.hidden = !working.length; });
-    document.querySelectorAll('[data-agents-box]').forEach(function (box) { box.hidden = !working.length; });
-    document.querySelectorAll('[data-no-agents]').forEach(function (p) { p.hidden = working.length > 0 || !!document.querySelector('[data-agents] li'); });
+    document.querySelectorAll('[data-nothing-running]').forEach(function (p) { p.hidden = working.length + waitingReview > 0; });
+    document.querySelectorAll('[data-running-count]').forEach(function (s) { s.textContent = Number(s.dataset.lines) + working.length + waitingReview; });
+    // (un agente que ya ha terminado conserva su caja mientras se le está escribiendo)
+    document.querySelectorAll('[data-agents-box]').forEach(function (box) { box.hidden = !box.querySelector('[data-agents] li'); });
   }
   function howLong(agent) {
     var minutes = Math.floor((Date.now() - new Date(agent.since)) / 60000);
@@ -638,7 +635,6 @@
         }
         delete targets[key]; li.remove();
       });
-      ul.hidden = !ul.children.length;
     });
     countRunning(); paintNotes();
   }

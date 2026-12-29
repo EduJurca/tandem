@@ -294,7 +294,6 @@ section[data-part]{scroll-margin-top:calc(var(--menu-h) + 12px)}
 .tabs span{display:inline-block;min-width:1.5em;text-align:center;margin-left:4px;padding:0 6px;border-radius:999px;background:var(--brand-bg);color:var(--ink);font-size:.78rem;font-variant-numeric:tabular-nums}
 .panel [data-agents-box]{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 .panel [data-agents-box] h3{margin:0}
-.p-running:has([data-agents-box]:not([hidden]))>.go{margin-top:0}
 .panel .rest{color:var(--muted)}
 /* Notas a un agente desde «En marcha»: el botón, la caja para escribir y cada nota con su estado. */
 .plain-list.agents li.ended{border-left-color:var(--muted)}

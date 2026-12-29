@@ -1,5 +1,5 @@
 // report-agents.mjs — los agentes de Claude Code que están trabajando ahora en el proyecto del reporte:
-// qué hace cada uno y desde cuándo. Para «Agentes», que los enseña y los quita solos.
+// qué hace cada uno y desde cuándo. Para «En marcha», que los enseña y los quita solos.
 //
 // Claude Code deja por agente <sesión>/subagents/agent-<id>.meta.json (con `description`, y
 // `finished` al acabar) y su registro .jsonl. Esos ficheros NO son una API (igual que en
