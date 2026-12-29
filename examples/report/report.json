@@ -14,6 +14,7 @@
         "change": "Añadir «desde / hasta» a la cabecera de la tabla.",
         "ref": "Revisión de ejemplo · punto 1",
         "n": 1,
+        "source": { "document": "Revisión de ejemplo.docx", "place": "apartado «Facturas»" },
         "quote": [
           "Texto de ejemplo del documento, tal cual lo escribió quien lo pidió.",
           { "text": "Respuesta de ejemplo: pendiente.", "reply": true }

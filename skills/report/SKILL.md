@@ -21,7 +21,8 @@ an item and their message is its source: quote it in `task.quote` exactly as the
 tidying it up, and name the message in `task.ref`. They recognise their own words at a glance.
 
 1. **The task** — what is asked, in the requester's terms (`task.asks`), and what has to change for it
-   to be done (`task.change`). Keep where it comes from (`task.ref`, `task.n`) and, when it helps, the
+   to be done (`task.change`). Keep where it comes from: `task.ref` and `task.n`, and in `task.source` the
+   document and the place in it, so the person can show it to somebody else. When it helps, the
    original words untouched (`task.quote`). A source often holds the request AND what the team answered
    to it (in many review documents, a whole paragraph in colour): the answer is not the request. Quote
    it as `{ "text": "…", "reply": true }` and the page labels it "Respuesta del equipo". If it says the
@@ -182,6 +183,7 @@ anything else that is waiting.
         "asks": "Poder filtrar las facturas por un rango de números y de fechas.",
         "change": "Añadir «desde / hasta» a la cabecera de la tabla.",
         "ref": "Revisión de diciembre · punto 1", "n": 1,
+        "source": { "document": "Revisión.docx", "place": "apartado «Facturas»" },
         "quote": ["The request as written, one paragraph per entry.", { "text": "What the team answered.", "reply": true }]
       },
       "capture": {
@@ -270,7 +272,8 @@ the source says, the screen before the change with the date of its capture, and 
 - **Do not state what you did not verify.** `check.found` is what you saw in the files you name;
   `resolved.checked` is how you actually verified the fix.
 - **Questions are closed.** Two to four options the person can pick without writing; the free text
-  is for the nuance. One decision per question.
+  is for the nuance. One decision per question. Say which document or screen it is about, how to get
+  there, and whether the doubt comes from the source or you found it in the code.
 - **Write for the person who asked**, in their language and their words, not in the code's.
 - The server only listens on `127.0.0.1` and only answers its own page. Stop it when the review is
   over (it is a background process of yours).

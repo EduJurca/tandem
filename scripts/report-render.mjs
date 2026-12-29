@@ -69,6 +69,8 @@ function quote(item, dir, open) {
   });
   const own = item.capture?.source;
   for (const rel of own === undefined ? [] : Array.isArray(own) ? own : [own]) parts.push(sourceShot(rel));
+  const from = item.task.source;
+  if (from) parts.unshift(`<p class="from">Sacado de <b>${esc(from.document)}</b>${from.place ? ` · ${esc(from.place)}` : ''}</p>`);
   if (!parts.length) return '';
   return `<details class="quote"${open ? ' open' : ''}><summary>Lo que dice la fuente, tal cual</summary><div class="quote-body">${parts.join('')}</div></details>`;
 }

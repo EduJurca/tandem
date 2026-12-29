@@ -177,6 +177,9 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 .quote-body p{margin:0 0 6px;font-size:.93rem;line-height:1.45;white-space:pre-wrap}
 .quote-body p:last-child{margin-bottom:0}
 .quote-body figure{margin:6px 0 8px}
+/* De qué documento y de qué parte salió. */
+.quote-body .from{color:var(--muted);font-size:.86rem;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.quote-body .from:last-child{padding-bottom:0;border-bottom:0}
 /* Lo que contestó el equipo a la petición, no la petición. */
 .quote-body .reply{border-left:3px solid var(--brand);padding-left:10px}
 .quote-body .reply::before{content:"Respuesta del equipo";display:block;font-size:.75rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}

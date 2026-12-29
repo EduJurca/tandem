@@ -75,6 +75,9 @@ process.stdout.write('[report model]\n');
   ok('a question with one option is rejected', has(errorsOf(q(['Sí'])), '2 to 4'));
   ok('a question with five options is rejected', has(errorsOf(q(['1', '2', '3', '4', '5'])), '2 to 4'));
   ok('two options with the same text are rejected', has(errorsOf(q(['Sí', 'Sí'])), 'same text'));
+  const from = (source) => minimal({ task: { asks: 'a', change: 'b', source } });
+  ok('a task can say its document and the place in it', errorsOf(from({ document: 'Revisión.docx', place: 'apartado 3' })).length === 0 && errorsOf(from({ document: 'Revisión.docx' })).length === 0);
+  ok('without the document it is an error', has(errorsOf(from({ place: 'apartado 3' })), 'task.source needs document') && has(errorsOf(from('Revisión.docx')), 'task.source needs document'));
   ok('a clarification needs its question', has(errorsOf(minimal({ clarification: { date: '2027-01-01T10:00', text: ['x'] } })), 'goes with a question'));
 
   ok('status "open" written out is valid', errorsOf(minimal({ status: 'open' })).length === 0);
@@ -186,6 +189,7 @@ process.stdout.write('[report render]\n');
   ok('the item with captures/<id>.png shows it', /id="fac-01"[^>]*>/.test(pages['items.html']) && /<article class="card" id="fac-01"[\s\S]*?<\/dl>[\s\S]*?<figure class="shot today">[\s\S]*?<\/article>/.test(pages['items.html']));
   ok('a card with nothing beside it is laid out across the width', /class="card" id="cfg-01"/.test(pages['items.html']));
   ok('every card can be folded: a button, and what identifies it on top', (pages['items.html'].match(/<div class="top"><button type="button" class="fold" aria-expanded="true" aria-label="Plegar o desplegar la tarjeta"/g) || []).length === 5);
+  ok('where a task was taken from opens what the source says', /<div class="quote-body"><p class="from">Sacado de <b>Revisión de ejemplo\.docx<\/b> · apartado «Facturas»<\/p>/.test(pages['items.html']));
   ok('what is left to do comes first and the resolved ones last', ['id="changes"', 'id="decide"', 'id="resolved"'].map((k) => pages['items.html'].indexOf(`<section ${k}`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])));
   // El resumen va encima de la lista, y cada número de su tabla lleva a su estado y su grupo.
   ok('the summary is above the list on the items page, and it is not on the index', /<section class="screen" id="overview">[\s\S]*<table class="summary">[\s\S]*<\/section>\n<div class="screen" id="list">\n<nav class="filters"/.test(pages['items.html']) && !pages['index.html'].includes('<table class="summary">') && pages['index.html'].includes('<h2>Resumen</h2>') && pages['index.html'].includes('href="items.html">Ver el resumen →</a>'));
