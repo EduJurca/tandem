@@ -27,7 +27,7 @@ done it moves to "Resueltos" with the screen before and after, what was done and
 |---|---|
 | Inicio | The day at a glance: what blocks the work, the questions waiting for you, the plan, what is in progress |
 | Plan de hoy | The steps of the day: done, in progress or pending |
-| Tratando | What is open right now, one part at a time in tabs: to decide (each point with its question), in progress, decided, parked, done |
+| Tratando | What is open right now, one part at a time in tabs: to decide (each point with its question, and the questions that go inside an item), in progress, decided, parked, done |
 | Pendientes | Every item as a card across the width. A bar of views with their counts (to answer, open, without a capture, unchecked, resolved), filters by group, kind and status, and a search box; the numbers of the summary table filter too. A card folds to one line (kind, title, group, reference, id); what you fold is remembered |
 
 When the report says which project it is about (`project` in `report.json`), "En marcha" lists the

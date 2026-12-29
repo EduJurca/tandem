@@ -279,19 +279,25 @@ function blocker(today) {
 
 const stepState = (s) => `<span class="step-state ${s.status}">${STEP_STATES[s.status]}</span>`;
 
+// Las preguntas que van dentro de una tarjeta pendiente. También son algo para decidir: salen en
+// «Tratando» y cuentan en el inicio y en la barra, igual que los puntos de hoy.
+const itemQuestions = (report) => report.items.filter((it) => isPending(it) && it.question);
+
 // Lo del día de un vistazo: el bloqueo, lo que falta por contestar, el plan, lo que está en marcha y las cuentas.
 function homePage({ report, today }) {
   const { steps } = today.plan;
   const done = steps.filter((s) => s.status === 'done').length;
-  const questions = today.points.map((p) => `<li data-question="${esc(p.id)}"><a href="now.html#${esc(p.id)}">${esc(p.title)}</a>${p.thread?.length ? REPLIED : ''}</li>`).join('');
+  const waiting = today.points.length + itemQuestions(report).length;
+  const questions = today.points.map((p) => `<li data-question="${esc(p.id)}"><a href="now.html#${esc(p.id)}">${esc(p.title)}</a>${p.thread?.length ? REPLIED : ''}</li>`).join('')
+    + itemQuestions(report).map((it) => `<li data-question="${esc(it.id)}"><a href="now.html#${esc(it.id)}">${esc(it.title)}</a></li>`).join('');
   const stepList = steps.map((s) => `<li>${esc(s.title)}${stepState(s)}</li>`).join('');
   const doing = today.in_progress.map((a) => `<li>${hasN(a.n) ? `nº ${esc(a.n)}: ` : ''}${esc(a.short || a.text)}</li>`).join('');
   return `<main class="wrap">
 <header class="page-head"><h1>Inicio</h1><p class="lead">Cómo va el día, de un vistazo.</p></header>
 ${blocker(today)}
 <div class="home">
-<section class="panel"><h2>Esperan tu respuesta: <span data-unanswered>${today.points.length}</span></h2>
-<ul>${questions}</ul><p data-all-answered${today.points.length ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html#decide">Contestar en Tratando →</a></section>
+<section class="panel"><h2>Esperan tu respuesta: <span data-unanswered>${waiting}</span></h2>
+<ul>${questions}</ul><p data-all-answered${waiting ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html#decide">Contestar en Tratando →</a></section>
 <section class="panel"><h2>${esc(today.plan.title)}: ${done} de ${steps.length} pasos hechos</h2>
 ${stepList ? `<ul>${stepList}</ul>` : '<p>Sin plan por ahora.</p>'}<a class="go" href="plan.html">Ver el plan →</a></section>
 <section class="panel"><h2>En marcha</h2><ul data-agents hidden></ul>${doing ? `<ul>${doing}</ul>` : '<p data-nothing-running>Nada ahora mismo.</p>'}
@@ -364,6 +370,21 @@ function point(p, dir, items, answers) {
     + `${questionForm(p.id, { ...p.question, context: p.proposal }, dir)}</article>`;
 }
 
+// La pregunta de una tarjeta, en «Tratando»: lo que pide, su fuente y su captura, y la misma pregunta
+// (mismo id: contestarla aquí o en su tarjeta es lo mismo).
+function itemPoint(item, dir) {
+  return `<article class="point" id="${esc(item.id)}"${item.clarification ? ` data-clarified="${esc(item.clarification.date)}"` : ''}>`
+    + `<header class="head"><span class="grp">${esc(item.group)}</span><span class="kind k-${item.kind}">${esc(KINDS[item.kind])}</span>`
+    + (hasN(item.task.n) ? `<span class="n-src">nº ${esc(item.task.n)}</span>` : '')
+    + '<span class="answered" hidden>Contestada</span>'
+    + (item.clarification ? '<span class="review" hidden>Aclarada después de tu respuesta</span>' : '') + '</header>'
+    + `<h4>${esc(item.title)}</h4>`
+    + `<div><dl class="txt"><dt>Qué pide</dt><dd>${esc(item.task.asks)}</dd>`
+    + `<dt>${item.kind === 'decide' ? 'Qué queda abierto' : 'Qué hay que cambiar'}</dt><dd>${esc(item.task.change)}</dd></dl>`
+    + `${item.clarification ? clarification(item.clarification) : ''}${pointItem(item, dir)}</div>`
+    + `${questionForm(item.id, item.question, dir)}</article>`;
+}
+
 const lines = (list) => (list.length
   ? `<ul class="plain-list">${list.map((a) => `<li>${hasN(a.n) ? `<b>nº ${esc(a.n)}</b>` : ''}${esc(a.text)}</li>`).join('')}</ul>`
   : '<p class="empty-state">Nada.</p>');
@@ -383,7 +404,7 @@ function nowPage({ dir, report, today, answers }) {
     ? `<ul class="plain-list">${[...today.decided].reverse().map((a) => `<li>${hasN(a.n) ? `<b>nº ${esc(a.n)}</b>` : ''}${esc(a.text)}`
       + (a.answer ? `<span class="you-said">Dijiste, el ${shortWhen(answers[a.answer].date)}: ${esc(said(answers[a.answer]))}</span>` : '') + '</li>').join('')}</ul>`
     : '<p class="empty-state">Nada.</p>';
-  const counts = { decide: today.points.length, 'in-progress': today.in_progress.length, decided: today.decided.length, parked: today.parked.length, done: resolved.length };
+  const counts = { decide: today.points.length + itemQuestions(report).length, 'in-progress': today.in_progress.length, decided: today.decided.length, parked: today.parked.length, done: resolved.length };
   return `<main class="wrap">
 <header class="page-head">
 <h1>Tratando</h1>
@@ -394,7 +415,7 @@ ${blocker(today)}
 <nav class="tabs" aria-label="Partes de Tratando">${NOW_PARTS.map(([key, label]) => `<a href="#${key}" data-tab="${key}">${esc(key === 'done' ? today.done.title : label)} `
     + `<span${key === 'in-progress' ? ` data-running-count data-lines="${today.in_progress.length}"` : ''}>${counts[key]}</span></a>`).join('')}</nav>
 <section data-part="decide">
-${today.points.map((p) => point(p, dir, items, answers)).join('\n') || '<p class="empty-state">Nada por decidir ahora.</p>'}
+${[...today.points.map((p) => point(p, dir, items, answers)), ...itemQuestions(report).map((it) => itemPoint(it, dir))].join('\n') || '<p class="empty-state">Nada por decidir ahora.</p>'}
 </section>
 <section data-part="in-progress" hidden><p class="sub">Decidido y haciéndose ahora. Los agentes que están trabajando salen y se quitan solos.</p>
 <ul class="plain-list agents" data-agents="boxes" hidden></ul>${today.in_progress.length ? lines(today.in_progress) : '<p class="empty-state" data-nothing-running>Nada ahora mismo.</p>'}</section>
@@ -408,8 +429,8 @@ ${today.points.map((p) => point(p, dir, items, answers)).join('\n') || '<p class
 export const NOW_PARTS = [['decide', 'Para decidir'], ['in-progress', 'En marcha'], ['decided', 'Decidido'], ['parked', 'Aparcado'], ['done', 'Hecho']];
 
 // La barra de arriba, con el apartado actual marcado y cuántas preguntas de hoy faltan por contestar.
-function menu(current, today) {
-  const ids = today.points.map((p) => p.id);
+function menu(current, today, report) {
+  const ids = [...today.points, ...itemQuestions(report)].map((p) => p.id);
   const links = SECTIONS.map(([key, file, label]) => `<a href="${file}"${key === current ? ' aria-current="page"' : ''}>${esc(label)}`
     + (key === 'now' ? `<span class="badge" data-unanswered title="Preguntas sin contestar"${ids.length ? '' : ' hidden'}>${ids.length}</span>` : '')
     + '</a>').join('');
@@ -428,7 +449,7 @@ function shell(key, title, body, loaded) {
 <style>${CSS}</style>
 </head>
 <body>
-${menu(key, loaded.today)}
+${menu(key, loaded.today, loaded.report)}
 <p class="data-error" id="data-error" role="alert" hidden></p>
 ${body}
 <dialog id="viewer" aria-label="Captura ampliada"><img alt=""><p></p></dialog>
