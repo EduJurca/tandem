@@ -38,6 +38,8 @@ const TODAY_SHOT_EXTS = ['png', 'jpg', 'jpeg', 'webp'];
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStrList = (v) => Array.isArray(v) && v.every(isStr);
+// Un párrafo de la fuente: texto (la petición) o { text, reply: true } (lo que contestó el equipo).
+const isQuoteLine = (v) => isStr(v) || (isObj(v) && isStr(v.text) && (v.reply === undefined || typeof v.reply === 'boolean'));
 
 export function reportsRoot() {
   return join(dataDir(), 'reports');
@@ -140,7 +142,9 @@ function checkItem(item, i, report, dir, seen, issues) {
     if (!isStr(item.task.change)) issues.err(where, 'task.change is required: what has to change, or what stays open');
     if (item.task.ref !== undefined && !isStr(item.task.ref)) issues.err(where, 'task.ref must be text');
     if (item.task.n !== undefined && !isStr(item.task.n) && !Number.isInteger(item.task.n)) issues.err(where, 'task.n must be a number or text');
-    if (item.task.quote !== undefined && !isStrList(item.task.quote)) issues.err(where, 'task.quote: a list of paragraphs, as written in the source');
+    if (item.task.quote !== undefined && !(Array.isArray(item.task.quote) && item.task.quote.every(isQuoteLine))) {
+      issues.err(where, 'task.quote: a list of paragraphs as written in the source; a reply to the request is { "text": "...", "reply": true }');
+    }
   }
 
   // 2. La captura relacionada.
@@ -254,7 +258,8 @@ function validateToday(today, report, dir, issues) {
       today.points.forEach((p, i) => {
         const w = `today.points[${i}]${isObj(p) && isStr(p.id) ? ` (${p.id})` : ''}`;
         if (!isObj(p)) { issues.err(w, 'must be an object'); return; }
-        unknownKeys(p, ['id', 'n', 'group', 'title', 'now', 'proposal', 'question', 'clarification', 'resolved'], w, issues);
+        unknownKeys(p, ['id', 'n', 'group', 'title', 'now', 'proposal', 'question', 'clarification', 'resolved', 'item'], w, issues);
+        if (p.item !== undefined && !items.has(p.item)) issues.err(w, `item: "${p.item}" is not an item of the report`);
         if (!isStr(p.id) || !ID_RE.test(p.id)) issues.err(w, 'id: lowercase letters, digits and hyphens');
         else if (seen.has(p.id) || items.has(p.id)) issues.err(w, 'id is repeated (points and items share one space)');
         else seen.add(p.id);

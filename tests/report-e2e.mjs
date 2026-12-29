@@ -141,6 +141,21 @@ try {
   await until(() => evaluate(`!document.querySelector('#fis-01').classList.contains('is-answered')`), 'the answer to be removed');
   ok('items: removing the answer empties answers.json', !JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8')).answers['fis-01']);
 
+  // Plegar: la tarjeta se queda en una línea, se recuerda al recargar y un enlace a ella la despliega.
+  await evaluate(`document.querySelector('#cfg-01 .top').click()`);
+  ok('items: a folded card is one line', await evaluate(`(() => { const c = document.querySelector('#cfg-01'); return c.classList.contains('folded') && c.querySelector('.body').offsetHeight === 0 && c.offsetHeight < 50 && c.offsetWidth > 1200; })()`));
+  ok('items: the folded line keeps what identifies the card', await evaluate(`(() => { const c = document.querySelector('#cfg-01'); return ['.kind', 'h4', '.grp', '.id'].every((s) => c.querySelector(s).offsetHeight > 0); })()`));
+  await go(`${url}items.html`);
+  ok('items: the fold is remembered on reload', await evaluate(`document.querySelector('#cfg-01').classList.contains('folded')`));
+  await evaluate(`location.hash = '#cfg-01'`);
+  await until(() => evaluate(`!document.querySelector('#cfg-01').classList.contains('folded')`), 'a link to a folded card to unfold it');
+  ok('items: a link to a folded card unfolds it', true);
+  await evaluate(`document.querySelector('#fold-all').click()`);
+  ok('items: fold all, every card one line (with a capture or a question too)', await evaluate(`[...document.querySelectorAll('.card')].every((c) => c.classList.contains('folded') && c.offsetHeight < 50)`));
+  await evaluate(`document.querySelector('#unfold-all').click()`);
+  ok('items: unfold all', await evaluate(`document.querySelectorAll('.card.folded').length`) === 0);
+  ok('items: a card without a capture uses the whole width', await evaluate(`document.querySelector('#cfg-01').offsetWidth > 1200 && document.querySelector('#cfg-01 dl').offsetWidth > 1000`));
+
   await evaluate(`document.querySelector('#fac-01 .zoom').click()`);
   ok('items: a capture opens in the viewer', await evaluate(`document.getElementById('viewer').open`));
   await evaluate(`document.getElementById('viewer').click()`);

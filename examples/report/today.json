@@ -21,7 +21,8 @@
       "proposal": "Avisar de los dos a la vez.",
       "question": { "text": "¿Avisamos también del sufijo?", "options": ["Sí", "No"] },
       "clarification": { "date": "2027-01-01T10:00", "text": ["Ejemplo de aclaración: lo que se contesta a una duda sobre la pregunta."] },
-      "resolved": ["fac-02"]
+      "resolved": ["fac-02"],
+      "item": "fac-02"
     },
     {
       "id": "t-subir",

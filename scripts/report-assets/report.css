@@ -12,7 +12,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.95em}
 .menu{position:sticky;top:0;z-index:6;background:var(--button);height:var(--menu-h)}
 .menu .wrap{display:flex;gap:4px;height:100%;overflow-x:auto}
 .menu a{display:flex;align-items:center;gap:7px;padding:0 16px;color:#fff;font-weight:600;font-size:.95rem;text-decoration:none;white-space:nowrap;border-bottom:3px solid transparent}
-.menu .brand{margin-right:auto;align-self:center;padding-right:24px;color:#fff;font-size:1.02rem;letter-spacing:.06em;white-space:nowrap}
+.menu .brand{margin:0 auto 0 -16px;font-size:1.02rem;font-weight:700;letter-spacing:.06em;white-space:nowrap}
 .menu a:hover{background:rgba(255,255,255,.12)}
 .menu a[aria-current=page]{background:rgba(255,255,255,.18);border-bottom-color:#fff}
 .menu a:focus-visible{outline:2px solid #fff;outline-offset:-4px}
@@ -73,9 +73,22 @@ table.summary{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.
 .live-notice{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:20;font:inherit;font-size:.9rem;font-weight:600;padding:10px 18px;border-radius:8px;border:1px solid var(--partial-fg);background:var(--partial-bg);color:var(--partial-fg);cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)}
 
 /* Tarjeta de un punto. */
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:14px;align-items:start}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:12px 16px;min-width:0;font-size:.94rem;scroll-margin-top:calc(var(--nav-h,110px) + 12px)}
 .head{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:.75rem;color:var(--muted)}
+/* Lo que identifica a la tarjeta. Desplegada: las etiquetas y debajo el título. Plegada: una sola línea. */
+.top{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:8px;align-items:center;cursor:pointer}
+.top h4{grid-column:1/-1}
+.tags,.meta{display:contents}
+.fold{font:inherit;width:22px;height:22px;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--muted);cursor:pointer;line-height:1}
+.fold::before{content:"▾"}.card.folded .fold::before{content:"▸"}
+.fold:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.card.folded{padding:7px 16px}
+.card.folded .body,.card.folded>.foot{display:none!important}
+.card.folded .top{grid-template-columns:auto auto minmax(0,1fr) auto;column-gap:10px}
+.card.folded .head{display:contents}
+.card.folded .tags,.card.folded .meta{display:flex;gap:6px 8px;align-items:center;white-space:nowrap;font-size:.75rem;color:var(--muted)}
+.card.folded .tags{order:1}.card.folded h4{order:2;grid-column:auto;margin:0;font-size:.98rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card.folded .meta{order:3}
 .kind,.status,.res-state,.answered,.review{padding:2px 8px;border-radius:999px;font-weight:600}
 .k-missing{background:var(--missing-bg);color:var(--missing-fg)}.k-partial{background:var(--partial-bg);color:var(--partial-fg)}
 .k-claimed{background:var(--claimed-bg);color:var(--claimed-fg)}.k-decide{background:var(--decide-bg);color:var(--decide-fg)}
@@ -105,9 +118,11 @@ figcaption{font-size:.78rem;color:var(--muted);margin-top:4px}
 .shot.today figcaption{color:var(--brand);font-weight:600}
 .shot.today .zoom img{max-height:340px}
 .no-shot{font-size:.78rem;color:var(--muted);margin:12px 0 0;font-style:italic}
-/* Con captura de hoy: a todo el ancho, y debajo del título dos columnas que no se estiran entre sí. */
-.card.has-shot{grid-column:1/-1}
-.card.has-shot .body{display:grid;grid-template-columns:minmax(300px,1fr) minmax(0,1.3fr);column-gap:24px;align-items:start}
+/* Todas a lo ancho. Con algo a la derecha (captura, aclaración o pregunta), dos columnas que no se
+   estiran entre sí; sin nada, lo pedido, el cambio y la verificación en columnas. */
+.card.has-side .body{display:grid;grid-template-columns:minmax(300px,1fr) minmax(0,1.3fr);column-gap:24px;align-items:start}
+.card:not(.has-side) dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));column-gap:32px}
+.card.has-side .right>:first-child{margin-top:8px}
 .card.has-shot .right>.shot.today{margin-top:8px}
 dialog#viewer{border:0;padding:0;background:transparent;max-width:96vw;max-height:96vh}
 dialog#viewer::backdrop{background:rgba(0,0,0,.8)}
@@ -121,6 +136,9 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 .quote-body p{margin:0 0 6px;font-size:.93rem;line-height:1.45;white-space:pre-wrap}
 .quote-body p:last-child{margin-bottom:0}
 .quote-body figure{margin:6px 0 8px}
+/* Lo que contestó el equipo a la petición, no la petición. */
+.quote-body .reply{border-left:3px solid var(--brand);padding-left:10px}
+.quote-body .reply::before{content:"Respuesta del equipo";display:block;font-size:.75rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
 .clar{margin:12px 0 0;padding:8px 14px;border:1px solid #e3d59a;border-radius:8px;background:#fffbe8}
 .clar summary{cursor:pointer;display:list-item}.clar[open] summary{margin-bottom:6px}
 .clar p{margin:0 0 6px;font-size:.93rem;line-height:1.45;overflow-wrap:anywhere}
@@ -189,6 +207,7 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 .point .head,.point h4{grid-column:1/-1}
 .point .txt dd{margin-bottom:2px}
 .point .q{margin:0}
+.point .shot{margin:10px 0 0}.point .shot figcaption{font-weight:600;margin:0 0 4px}
 .see{margin:8px 0 0;font-size:.88rem}.see a{color:var(--button);font-weight:600}
 .n-src{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
 .plain-list{margin:0;padding:0;list-style:none;display:grid;gap:6px}
@@ -201,5 +220,5 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 .done-table td:first-child{white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
 .done-table a{color:var(--button);font-weight:600;white-space:nowrap}
 
-@media (max-width:900px){.card.has-shot .body{display:block}.resolved{display:block}.before-after{grid-template-columns:1fr;margin-top:12px}.point{display:block}.point .q{margin-top:10px}}
-@media (max-width:520px){.wrap{padding:0 12px}.data-error{margin:12px 12px 0}table.summary{table-layout:auto}h1{font-size:1.3rem}.filters{position:static}}
+@media (max-width:900px){.card.has-side .body{display:block}.card.folded .meta .ref{display:none}.resolved{display:block}.before-after{grid-template-columns:1fr;margin-top:12px}.point{display:block}.point .q{margin-top:10px}}
+@media (max-width:520px){.card.folded .meta .grp{display:none}.wrap{padding:0 12px}.data-error{margin:12px 12px 0}table.summary{table-layout:auto}h1{font-size:1.3rem}.filters{position:static}}

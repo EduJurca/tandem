@@ -14,7 +14,10 @@
         "change": "Añadir «desde / hasta» a la cabecera de la tabla.",
         "ref": "Revisión de ejemplo · punto 1",
         "n": 1,
-        "quote": ["Texto de ejemplo del documento, tal cual lo escribió quien lo pidió."]
+        "quote": [
+          "Texto de ejemplo del documento, tal cual lo escribió quien lo pidió.",
+          { "text": "Respuesta de ejemplo: pendiente.", "reply": true }
+        ]
       },
       "capture": { "screen": "Facturación › Facturas", "route": "/billing/invoices", "steps": "Entrar en Facturación y abrir Facturas." },
       "check": { "files": ["front/src/pages/Invoices.vue"], "found": "La tabla sólo busca por texto: no hay filtro de rango." }
@@ -28,7 +31,8 @@
         "asks": "Que el fichero de la remesa avise de lo que le falta al banco.",
         "change": "Hoy sólo avisa de una parte.",
         "ref": "Revisión de ejemplo · punto 2",
-        "n": 2
+        "n": 2,
+        "quote": ["Texto de ejemplo del documento, tal cual lo escribió quien lo pidió."]
       },
       "capture": { "screen": "Facturación › Remesas", "route": "/billing/remittances" },
       "check": { "files": ["front/src/pages/Remittances.vue", "back/app/remittances/sepa.py"], "found": "Se comprueba el IBAN; el BIC y el sufijo no." },

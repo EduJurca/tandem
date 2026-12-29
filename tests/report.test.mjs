@@ -86,6 +86,10 @@ process.stdout.write('[report model]\n');
 
   ok('today.json with only a plan is valid', errorsOf(minimal(), { plan: { steps: [{ title: 'Paso' }] } }).length === 0);
   ok('an unknown step status is rejected', has(errorsOf(minimal(), { plan: { steps: [{ title: 'Paso', status: 'en marcha' }] } }), 'done, doing, todo'));
+  ok('a quoted paragraph can be marked as the team\'s reply', errorsOf(minimal({ task: { asks: 'a', change: 'b', quote: ['pide', { text: 'hecho', reply: true }] } })).length === 0);
+  ok('a quoted paragraph without text is rejected', has(errorsOf(minimal({ task: { asks: 'a', change: 'b', quote: [{ reply: true }] } })), 'task.quote'));
+  const lost = exampleToday(); lost.points[0].item = 'nope';
+  ok('a point can only show an item of the report', has(errorsOf(example(), lost), 'not an item of the report'));
   const clash = exampleToday(); clash.points[0].id = 'fac-01';
   ok('a point cannot take the id of an item', has(errorsOf(example(), clash), 'share one space'));
   const ghost = exampleToday(); ghost.points[0].resolved = ['fac-01'];
@@ -109,10 +113,19 @@ process.stdout.write('[report render]\n');
   ok('four pages', Object.keys(pages).join() === 'index.html,plan.html,now.html,items.html');
   ok('text from the data is escaped', !pages['items.html'].includes('<script>alert(1)') && pages['items.html'].includes('&lt;script&gt;alert(1)'));
   ok('the title is escaped in <title> and <h1>', pages['items.html'].includes('<h1>Título con &quot;comillas&quot; &amp; &lt;b&gt;</h1>'));
-  ok('the item with captures/<id>.png shows it', /id="fac-01"[^>]*>/.test(pages['items.html']) && pages['items.html'].includes('class="card has-shot" id="fac-01"'));
+  ok('the item with captures/<id>.png shows it', /id="fac-01"[^>]*>/.test(pages['items.html']) && pages['items.html'].includes('class="card has-shot has-side" id="fac-01"'));
+  ok('a card with nothing beside it is laid out across the width', /class="card" id="cfg-01"/.test(pages['items.html']));
+  ok('every card can be folded: a button, and what identifies it on top', (pages['items.html'].match(/<div class="top"><button type="button" class="fold"/g) || []).length === 5);
   ok('every card carries the check against the code or says there was none',
     pages['items.html'].includes('La tabla sólo busca por texto') && pages['items.html'].includes('Sin verificar: no se ha leído el código.'));
   ok('the pages carry no reference to the data files', !/report\.json|answers\.json/.test(pages['items.html'].replace(/<script>[\s\S]*<\/script>/, '')));
+  ok('the team\'s reply is labelled apart from the request', pages['items.html'].includes('<p class="reply">Respuesta de ejemplo: pendiente.</p>'));
+  ok('the name on the bar leads to the index', pages['plan.html'].includes('<a class="brand" href="index.html"'));
+  writeFileSync(join(dir, 'captures', 'fac-02.png'), PNG);
+  const linked = renderSite(loadReport(dir))['now.html'];
+  ok('a point shows its item: the source, the screen before with its date, the link to the card',
+    /id="t-sufijo"[\s\S]*Lo que dice la fuente, tal cual[\s\S]*La pantalla antes del cambio \(\d\d\/\d\d\/\d{4}\)[\s\S]*items\.html#fac-02[\s\S]*id="t-subir"/.test(linked));
+  rmSync(join(dir, 'captures', 'fac-02.png'));
   ok('first write: four files', writeSite(dir, pages).length === 4);
   ok('second write: nothing changes', writeSite(dir, pages).length === 0);
 

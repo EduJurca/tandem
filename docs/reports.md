@@ -27,7 +27,7 @@ done it moves to "Resueltos" with the screen before and after, what was done and
 | Inicio | The day at a glance: what blocks the work, the questions waiting for you, the plan, what is in progress |
 | Plan de hoy | The steps of the day: done, in progress or pending |
 | Tratando | What is open right now, each point with its question |
-| Pendientes | Every item as a card, with filters by status, group, kind and questions |
+| Pendientes | Every item as a card across the width, with filters by status, group, kind and questions. A card folds to one line (kind, title, group, reference, id); what you fold is remembered |
 
 The pages reload by themselves when Claude changes the data or adds a capture. If you are in the
 middle of writing an answer, they tell you instead of reloading. The interface is in Spanish for now.
