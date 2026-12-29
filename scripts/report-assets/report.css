@@ -271,14 +271,19 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 /* Notas a un agente desde «En marcha»: el botón, la caja para escribir y cada nota con su estado. */
 .plain-list.agents li.ended{border-left-color:var(--muted)}
 .say,.say-box button,.unsend{font:inherit;font-size:.8rem;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--muted);padding:2px 10px;cursor:pointer}
-/* «Decirle algo», a la derecha de su fila y con peso; en estrecho, debajo. */
-li:has(>.say:not([hidden])){position:relative;padding-right:10rem}
-.say{position:absolute;top:50%;right:16px;transform:translateY(-50%);margin:0;font-size:.88rem;font-weight:700;color:var(--ink);border-color:var(--ink);padding:5px 14px}
-.say:hover{background:var(--button);color:#fff}
+/* «Decirle algo», a la derecha de su fila: negro y rectangular como «Guardar», con un icono de
+   mensaje (va en ::before, con máscara, para que tome el color del texto). En estrecho, debajo.
+   El alto mínimo es para las filas de una línea: sin él el botón tocaría los bordes de la caja. */
+li:has(>.say:not([hidden])){position:relative;padding-right:11rem;min-height:54px;align-content:center}
+.say{position:absolute;top:50%;right:16px;transform:translateY(-50%);margin:0;font-size:.9rem;font-weight:700;padding:6px 14px;border-radius:6px;border-color:var(--button);background:var(--button);color:#fff}
+.say::before{content:"";display:inline-block;width:16px;height:16px;margin-right:7px;vertical-align:-3px;background:currentColor;-webkit-mask:var(--say-icon) center/contain no-repeat;mask:var(--say-icon) center/contain no-repeat;--say-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a8 8 0 0 1-8 8H4l2.2-3A8 8 0 1 1 21 12z'/%3E%3C/svg%3E")}
+.say:hover{background:#333}
 .say:focus-visible,.say-box button:focus-visible,.unsend:focus-visible,.say-box textarea:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 /* La caja para escribir (no es `.note`, que es el recuadro amarillo de una tarjeta). */
 .say-box{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:start;margin:8px 0 2px}
 .say-box textarea{font:inherit;font-size:.9rem;border:1px solid var(--line);border-radius:8px;padding:6px 10px;resize:vertical;min-height:2.6em}
+/* «Enviar» y «Cancelar», de la misma familia que el botón que abre la caja. */
+.say-box button{font-size:.9rem;font-weight:600;border-radius:6px;padding:6px 14px}
 .say-box button[type=submit]{background:var(--button);border-color:var(--button);color:#fff;font-weight:600}
 .say-box .note-state{grid-column:1/-1;font-size:.82rem}
 .notes{display:grid;gap:6px;margin-top:6px}

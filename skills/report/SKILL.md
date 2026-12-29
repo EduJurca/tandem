@@ -215,6 +215,10 @@ as "to review".
 }
 ```
 
+**A question that is decided by looking at something carries the image inside it**: `"image":
+"captures/…"` in the `question`, on a point of `today.json` as well as on an item. Do not leave it in
+another tab or on another card: the person answers with the picture in front of them.
+
 **Asking again.** When the person answers a point with a doubt, do not rewrite the point in place:
 they could not tell what is new. Answer in a thread and ask again under a NEW id (with the same id the
 question would show as already answered):
