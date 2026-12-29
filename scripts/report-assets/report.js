@@ -1,5 +1,5 @@
 // report.js — lo que hacen las páginas del reporte en el navegador. Va incrustado en cada una.
-// Un solo guion para las cuatro: cada parte mira si su trozo de página existe.
+// Un solo guion para todas: cada parte mira si su trozo de página existe.
 (function () {
   'use strict';
   var page = document.documentElement.dataset.page;
@@ -29,23 +29,24 @@
   function checked(form) { return form.querySelector('input[type=radio]:checked'); }
   function boxOf(form) { return form.closest('.card,.point'); }
 
-  // ----- Vistas y filtros (sólo en «Pendientes»). Una vista es una pregunta de quien revisa; los
-  // desplegables y el buscador la afinan. Todo se combina.
+  // ----- Pestañas y filtros (sólo en «Resumen»). Una pestaña por estado, como las columnas de la
+  // tabla del resumen, más lo que falta por contestar; el grupo, el tipo y el buscador la afinan. La
+  // pestaña y el grupo van en la dirección (items.html?view=closed&group=…): se pueden enlazar y
+  // aguantan la recarga.
   var nav = document.querySelector('.filters');
   var search = document.getElementById('search');
-  var state = { view: 'all', group: '', kind: '', status: '', text: '' };
-  var cards = [].slice.call(document.querySelectorAll('.card'));
-  var resolved = [].slice.call(document.querySelectorAll('.resolved'));
-  var VIEWS = {
-    all: function () { return true; },
-    unanswered: function (c) { return c.hasAttribute('data-q') && !saved[c.id]; },
-    answered: function (c) { return c.hasAttribute('data-q') && !!saved[c.id]; },
-    review: function (c) { return c.classList.contains('needs-review'); },
-    open: function (c) { return c.dataset.status === 'open'; },
-    'no-shot': function (c) { return !c.classList.contains('has-shot'); },
-    unchecked: function (c) { return c.dataset.kind === 'unchecked'; },
-    resolved: function () { return false; }
-  };
+  var state = { view: '', group: '', kind: '', text: '' };
+  var boxes = [].slice.call(document.querySelectorAll('.card, .resolved'));
+  function isResolved(el) { return el.classList.contains('resolved'); }
+  function tabOf(el) { return isResolved(el) ? 'resolved' : el.dataset.status; }
+  function inView(el) {
+    if (state.view === 'all') return true;
+    if (state.view === 'unanswered') return el.hasAttribute('data-q') && !saved[el.id];
+    if (state.view === 'review') return el.classList.contains('needs-review');
+    return tabOf(el) === state.view;
+  }
+  // Un punto resuelto en parte tiene tarjeta y caja: en «Todo» cuenta una vez.
+  function counts(el) { return state.view === 'resolved' || !el.classList.contains('partly'); }
   // Sin mayúsculas ni tildes: «facturacion» encuentra «Facturación».
   function plain(text) { return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
   function textOf(el) {
@@ -54,16 +55,44 @@
     }
     return el.plainText;
   }
-  function passCommon(el) {
-    return (!state.group || el.dataset.group === state.group) && (!state.kind || el.dataset.kind === state.kind)
+  // Si pasa los filtros; `except`, el que no se mira. El tipo habla de lo que queda por hacer: con uno
+  // elegido no salen resueltos.
+  function passes(el, except) {
+    return (except === 'group' || !state.group || el.dataset.group === state.group)
+      && (except === 'kind' || !state.kind || (!isResolved(el) && el.dataset.kind === state.kind))
       && (!state.text || textOf(el).indexOf(state.text) >= 0);
+  }
+  // Los desplegables: cuántas hay de cada opción en esta pestaña y con los demás filtros; sin ninguna,
+  // la opción no sale. Se rehacen sólo si cambian, para no cerrar uno que se esté mirando.
+  var selects = nav ? [].slice.call(nav.querySelectorAll('select[data-filter]')).map(function (select) {
+    return { el: select, name: select.dataset.filter, label: select.options[0].textContent, drawn: '',
+      options: [].slice.call(select.options, 1).map(function (o) { return { value: o.value, text: o.textContent }; }) };
+  }) : [];
+  function countOptions() {
+    selects.forEach(function (s) {
+      var pool = boxes.filter(function (el) { return counts(el) && inView(el) && passes(el, s.name) && (s.name !== 'kind' || !isResolved(el)); });
+      var list = s.options.map(function (o) {
+        return { value: o.value, text: o.text, n: pool.filter(function (el) { return el.dataset[s.name] === o.value; }).length };
+      }).filter(function (o) { return o.n || state[s.name] === o.value; });
+      var drawn = JSON.stringify(list);
+      if (drawn !== s.drawn) {
+        s.drawn = drawn;
+        s.el.textContent = '';
+        [{ value: '', text: s.label }].concat(list).forEach(function (o) {
+          var option = document.createElement('option'); option.value = o.value;
+          option.textContent = o.value ? o.text + ' (' + o.n + ')' : o.text; s.el.appendChild(option);
+        });
+      }
+      s.el.value = state[s.name];
+      s.el.classList.toggle('on', !!state[s.name]);
+      s.el.hidden = !list.length;
+    });
   }
   function showActive() {
     var chips = [];
-    ['group', 'kind', 'status'].forEach(function (name) {
-      var select = nav.querySelector('select[data-filter="' + name + '"]');
-      select.classList.toggle('on', !!state[name]);
-      if (state[name]) chips.push([name, select.options[select.selectedIndex].textContent.replace(/ \(\d+\)$/, '')]);
+    selects.forEach(function (s) {
+      var chosen = s.options.filter(function (o) { return o.value === state[s.name]; })[0];
+      if (chosen) chips.push([s.name, chosen.text]);
     });
     if (state.text) chips.push(['text', '«' + search.value.trim() + '»']);
     var box = document.getElementById('active');
@@ -74,43 +103,37 @@
       b.textContent = chip[1] + ' ×'; b.setAttribute('aria-label', 'Quitar el filtro ' + chip[1]);
       box.appendChild(b);
     });
-    document.getElementById('clear').hidden = !chips.length && state.view === 'all';
+    document.getElementById('clear').hidden = !chips.length;
   }
   function paint() {
     if (!nav) return;
-    var visible = 0, resVisible = 0;
-    cards.forEach(function (c) {
-      var ok = VIEWS[state.view](c) && (!state.status || c.dataset.status === state.status) && passCommon(c);
-      c.hidden = !ok; if (ok) visible++;
+    var shown = 0, total = 0;
+    boxes.forEach(function (el) {
+      var here = inView(el), ok = here && passes(el);
+      el.hidden = !ok;
+      if (here && counts(el)) { total++; if (ok) shown++; }
     });
-    // Las cajas de resueltos salen con todo a la vista o en su propia vista, y sin tipo ni estado
-    // elegidos: esos dos hablan de lo que queda por hacer.
-    resolved.forEach(function (r) {
-      var ok = (state.view === 'all' || state.view === 'resolved') && !state.status && !state.kind && passCommon(r);
-      r.hidden = !ok; if (ok) resVisible++;
-    });
+    document.querySelector('main').toggleAttribute('data-all', state.view === 'all');
     // Al cambiar los filtros, cada apartado vuelve a enseñar sólo los primeros.
     var now = JSON.stringify(state);
     if (now !== painted) { painted = now; opened10 = {}; }
     document.querySelectorAll('main > section').forEach(trim);
     document.querySelectorAll('.group').forEach(function (g) {
-      var n = g.querySelectorAll('.card:not([hidden])').length;
+      var n = g.querySelectorAll('.card:not([hidden]),.resolved:not([hidden])').length, title = g.querySelector('h3');
       g.hidden = n === 0; var s = g.querySelector('[data-n]'); if (s) s.textContent = '· ' + n;
       // Con un grupo elegido, su subtítulo sobra: ya lo dice el filtro.
-      g.querySelector('h3').hidden = !!state.group;
+      title.hidden = !!state.group && !title.hasAttribute('data-keep');
       // Con todas sus tarjetas detrás del botón, el rótulo del grupo también espera.
-      g.toggleAttribute('data-over', n > 0 && !g.querySelector('.card:not([hidden]):not([data-over])'));
+      g.toggleAttribute('data-over', n > 0 && !g.querySelector('.card:not([hidden]):not([data-over]),.resolved:not([hidden]):not([data-over])'));
     });
     document.querySelectorAll('main > section').forEach(function (s) {
-      var n = s.querySelectorAll('.card:not([hidden]),.resolved:not([hidden])').length, count = s.querySelector('[data-sec-n]');
-      s.hidden = n === 0; if (count) count.textContent = '· ' + n;
+      var here = [].slice.call(s.querySelectorAll('.card:not([hidden]),.resolved:not([hidden])')), count = s.querySelector('[data-sec-n]');
+      s.hidden = !here.length; if (count) count.textContent = '· ' + here.filter(counts).length;
     });
-    // Cuántas hay, no cuántas se ven: las que pasan de diez esperan detrás de su botón. Los resueltos
-    // sólo se nombran cuando alguno pasa los filtros.
-    function tally(n, total, one, many) { return (n === total ? n : n + ' de ' + total) + ' ' + (total === 1 ? one : many); }
-    var text = [visible || !resVisible ? tally(visible, cards.length, 'pendiente', 'pendientes') : '',
-      resVisible ? tally(resVisible, resolved.length, 'resuelto', 'resueltos') : ''].filter(Boolean).join(' y ');
-    document.getElementById('count').textContent = text + '.';
+    document.getElementById('nothing').hidden = shown > 0 || boxes.some(function (el) { return !el.hidden; });
+    // Cuántas quedan con los filtros puestos; sin filtros ya lo dice la pestaña.
+    document.getElementById('count').textContent = state.group || state.kind || state.text ? shown + ' de ' + total : '';
+    countOptions();
     showActive();
   }
   // Diez por apartado: el resto, detrás de un botón. Si sobran una o dos se enseñan, que el botón
@@ -138,26 +161,58 @@
     opened10[el.closest('main > section').id] = true; paint();
     return true;
   }
-  function setView(view) {
+  // La pestaña y el grupo, a la dirección. El ancla sólo se conserva si es a donde se está yendo: si no,
+  // al recargar se volvería a ella.
+  function writeUrl(keepHash) {
+    var query = new URLSearchParams({ view: state.view });
+    if (state.group) query.set('group', state.group);
+    try { history.replaceState(null, '', location.pathname + '?' + query + (keepHash ? location.hash : '')); } catch (_) { /* abierta como fichero */ }
+  }
+  // Al cambiar de pestaña el grupo se mantiene y el tipo se quita: cada una tiene los suyos.
+  function setView(view, keepHash) {
+    if (view !== state.view) state.kind = '';
     state.view = view;
-    // En «Resueltos» no hay tipo ni estado que valgan.
-    if (view === 'resolved') ['kind', 'status'].forEach(function (name) { state[name] = ''; nav.querySelector('select[data-filter="' + name + '"]').value = ''; });
     nav.querySelectorAll('[data-view]').forEach(function (b) {
-      b.setAttribute('aria-pressed', b.dataset.view === view ? 'true' : 'false');
-      if (b.dataset.view === view) b.hidden = false;
+      if (b.dataset.view === view) { b.setAttribute('aria-current', 'true'); b.hidden = false; } else b.removeAttribute('aria-current');
     });
-    paint();
+    paint(); writeUrl(keepHash);
   }
   function setFilter(name, value) {
     state[name] = value;
-    if (name === 'text') { if (!value) search.value = ''; } else nav.querySelector('select[data-filter="' + name + '"]').value = value;
-    if (value && state.view === 'resolved' && (name === 'kind' || name === 'status')) setView('all'); else paint();
+    if (name === 'text' && !value) search.value = '';
+    paint(); writeUrl();
   }
-  function clearFilters() {
-    ['group', 'kind', 'status', 'text'].forEach(function (name) { state[name] = ''; });
-    search.value = '';
-    nav.querySelectorAll('select[data-filter]').forEach(function (select) { select.value = ''; });
-    setView('all');
+  // «Resumen» son dos pantallas, el resumen y la lista debajo.
+  var list = document.getElementById('list'), overview = document.getElementById('overview');
+  function slide(top, smooth) {
+    var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: top, behavior: smooth && !calm ? 'smooth' : 'instant' });
+  }
+  function listTop() { return Math.round(list.getBoundingClientRect().top + window.scrollY - document.querySelector('.menu').offsetHeight); }
+  function toList(smooth) { slide(listTop(), smooth); }
+  // Al parar entre las dos se sigue hacia donde se iba: a la lista, o al final del resumen. (El ajuste
+  // propio de CSS, scroll-snap, va a la más cercana: con un giro corto de rueda devolvía al mismo sitio.)
+  function settleBetween() {
+    var lastY = window.scrollY, down = true, timer = null;
+    function settle() {
+      var y = window.scrollY, top = listTop(), end = Math.max(0, Math.round(overview.getBoundingClientRect().bottom + y - window.innerHeight));
+      if (y > end + 1 && y < top - 1) slide(down ? top : end, true);
+    }
+    var native = 'onscrollend' in window;
+    window.addEventListener('scroll', function () {
+      if (window.scrollY !== lastY) down = window.scrollY > lastY;
+      lastY = window.scrollY;
+      if (!native) { clearTimeout(timer); timer = setTimeout(settle, 160); }
+    }, { passive: true });
+    if (native) window.addEventListener('scrollend', settle);
+  }
+  function dropFilters() { state.group = state.kind = state.text = ''; search.value = ''; }
+  // Una tarjeta que no está a la vista: se abre su pestaña, sin filtros, y su apartado.
+  function goTo(el) {
+    if (boxes.indexOf(el) < 0) return false;
+    var moved = el.hidden;
+    if (moved) { dropFilters(); setView(tabOf(el), true); }
+    return uncover(el) || moved;
   }
   if (nav) {
     // Lo que miden las dos barras, para que un salto a una tarjeta no la deje debajo.
@@ -167,46 +222,56 @@
     if (window.ResizeObserver) new ResizeObserver(measure).observe(nav);
     measure();
     nav.querySelectorAll('[data-view]').forEach(function (b) {
-      // Pulsar la vista marcada vuelve a «Todo».
-      b.addEventListener('click', function () { setView(b.getAttribute('aria-pressed') === 'true' ? 'all' : b.dataset.view); });
+      b.addEventListener('click', function () {
+        setView(b.dataset.view);
+        // Si se había bajado, la pestaña nueva se enseña desde su principio.
+        var over = nav.getBoundingClientRect().bottom - document.querySelector('main').getBoundingClientRect().top;
+        if (over > 0) window.scrollBy(0, -over);
+      });
     });
-    nav.querySelectorAll('select[data-filter]').forEach(function (select) {
-      select.addEventListener('change', function () { setFilter(select.dataset.filter, select.value); });
-    });
+    selects.forEach(function (s) { s.el.addEventListener('change', function () { setFilter(s.name, s.el.value); }); });
     search.addEventListener('input', function () { state.text = plain(search.value.trim()); paint(); });
-    document.getElementById('clear').addEventListener('click', clearFilters);
+    document.getElementById('clear').addEventListener('click', function () { dropFilters(); paint(); writeUrl(); });
     document.getElementById('active').addEventListener('click', function (ev) {
       var chip = ev.target.closest('[data-clear]'); if (chip) setFilter(chip.dataset.clear, '');
     });
-    // La tabla de arriba también filtra: un número es «ese grupo en ese estado».
-    document.addEventListener('click', function (ev) {
-      var cell = ev.target.closest('.cell'); if (!cell) return;
-      var kind = cell.dataset.cellState || '';
-      clearFilters();
-      state.group = cell.dataset.cellGroup;
-      nav.querySelector('select[data-filter="group"]').value = state.group;
-      if (kind === 'resolved') setView('resolved'); else setFilter('status', kind);
-      nav.scrollIntoView({ block: 'start' });
+    settleBetween();
+    document.getElementById('go-list').addEventListener('click', function () { toList(true); });
+    // Un número del resumen pone su pestaña y su grupo y baja a la lista. Con Ctrl, Cmd o el botón de en
+    // medio sigue siendo un enlace.
+    overview.addEventListener('click', function (ev) {
+      var a = ev.target.closest('a.cell,a.tally'); if (!a || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+      ev.preventDefault();
+      var to = new URL(a.href).searchParams;
+      dropFilters(); state.group = to.get('group') || ''; setView(to.get('view')); toList(true);
     });
-    // Un enlace a una caja que los filtros tienen oculta los quita antes de saltar.
+    // Un enlace a una caja que no está a la vista abre su pestaña antes de saltar.
     document.addEventListener('click', function (ev) {
       var a = ev.target.closest('a[href^="#"]'); if (!a) return;
       var target = document.getElementById(a.getAttribute('href').slice(1));
-      if (target && target.closest('[hidden]')) clearFilters();
-      if (target) uncover(target);
+      if (target) goTo(target);
     });
     document.getElementById('go-unanswered').addEventListener('click', function () {
-      clearFilters(); setView('unanswered');
+      dropFilters(); setView('unanswered');
       var first = document.querySelector('.card[data-q]:not([hidden])');
       if (first) { foldCard(first, false); first.scrollIntoView({ block: 'start' }); }
     });
+    // Con pestaña en la dirección se entra en la lista; sin ella, en el resumen, con la primera pestaña que
+    // tenga algo puesta debajo (nunca «Por contestar»: las respuestas aún no se han leído). Al recargar o
+    // al volver atrás manda el navegador, que recuerda dónde se estaba.
+    var asked = new URLSearchParams(location.search), views = [].slice.call(nav.querySelectorAll('[data-view]')).map(function (b) { return b.dataset.view; });
+    if (boxes.some(function (el) { return el.dataset.group === asked.get('group'); })) state.group = asked.get('group');
+    var first = ['open', 'closed', 'deferred', 'other', 'resolved'].filter(function (view) { return boxes.some(function (el) { return tabOf(el) === view; }); })[0] || 'all';
+    var given = views.indexOf(asked.get('view')) >= 0, arrival = performance.getEntriesByType('navigation')[0];
+    state.view = given ? asked.get('view') : first;
+    if (given && !(arrival && /reload|back_forward/.test(arrival.type))) window.addEventListener('DOMContentLoaded', function () { if (!location.hash) toList(false); });
+    [].forEach.call(nav.querySelectorAll('[data-view]'), function (b) { if (b.dataset.view === state.view) { b.setAttribute('aria-current', 'true'); b.hidden = false; } });
     paint();
   }
 
   // ----- Tarjetas y resueltos plegables: plegado, una línea con lo que lo identifica. Con más de diez,
   // salen plegados. Se recuerda por reporte sólo lo que se ha plegado o desplegado a mano.
-  var foldables = [].slice.call(document.querySelectorAll('.card, .resolved'));
-  var foldKey = 'report-folds:' + document.title, byHand = {}, foldAtFirst = foldables.length > LIMIT;
+  var foldKey = 'report-folds:' + document.title, byHand = {}, foldAtFirst = boxes.length > LIMIT;
   try { byHand = JSON.parse(localStorage.getItem(foldKey)) || {}; } catch (_) { /* nada guardado */ }
   function foldCard(card, yes) {
     card.classList.toggle('folded', yes);
@@ -216,15 +281,15 @@
     list.forEach(function (card) { foldCard(card, yes); byHand[card.id] = yes; });
     try { localStorage.setItem(foldKey, JSON.stringify(byHand)); } catch (_) { /* sin almacenamiento: no se recuerda */ }
   }
-  // Llegar a una tarjeta por su enlace la despliega, y abre su apartado si esperaba detrás del botón.
+  // Llegar a una tarjeta por su enlace abre su pestaña y su apartado, y la despliega.
   function reveal() {
     var target = location.hash ? document.getElementById(location.hash.slice(1)) : null;
-    if (!target || foldables.indexOf(target) < 0) return;
-    var moved = uncover(target);
+    if (!target || boxes.indexOf(target) < 0) return;
+    var moved = goTo(target);
     if (target.classList.contains('folded')) { foldCard(target, false); moved = true; }
     if (moved) target.scrollIntoView({ block: 'start' });
   }
-  foldables.forEach(function (card) {
+  boxes.forEach(function (card) {
     if (card.id in byHand ? byHand[card.id] : foldAtFirst) foldCard(card, true);
     card.querySelector('.top').addEventListener('click', function (ev) {
       if (ev.target.closest('a')) return;
@@ -232,8 +297,8 @@
     });
   });
   if (nav) {
-    document.getElementById('fold-all').addEventListener('click', function () { foldByHand(foldables, true); });
-    document.getElementById('unfold-all').addEventListener('click', function () { foldByHand(foldables, false); });
+    document.getElementById('fold-all').addEventListener('click', function () { foldByHand(boxes, true); });
+    document.getElementById('unfold-all').addEventListener('click', function () { foldByHand(boxes, false); });
     window.addEventListener('hashchange', reveal);
     reveal();
   }
@@ -251,12 +316,12 @@
     var left = total - n;
     document.querySelectorAll('[data-answered]').forEach(function (s) { s.textContent = !left ? '' : left === 1 ? 'Falta 1 por contestar' : 'Faltan ' + left + ' por contestar'; });
     document.querySelectorAll('[data-missing-box]').forEach(function (b) { b.hidden = !left; });
-    setCount('unanswered', total - n); setCount('answered', n);
+    setCount('unanswered', total - n);
     setCount('review', document.querySelectorAll('.card.needs-review').length);
     // Lo de hoy que falta por contestar: en la barra y en el inicio.
     var missing = pointIds.filter(function (id) { return !saved[id]; });
     document.querySelectorAll('[data-unanswered]').forEach(function (s) { s.textContent = missing.length; });
-    document.querySelectorAll('.menu .badge').forEach(function (s) { s.hidden = !missing.length; });
+    document.querySelectorAll('.menu [data-unanswered]').forEach(function (s) { s.hidden = !missing.length; });
     document.querySelectorAll('[data-question]').forEach(function (li) { li.hidden = missing.indexOf(li.dataset.question) < 0; });
     document.querySelectorAll('[data-all-answered]').forEach(function (p) { p.hidden = missing.length > 0; });
     document.querySelectorAll('[data-question-list]').forEach(function (ul) { ul.hidden = !missing.length; });
@@ -407,17 +472,18 @@
     p.hidden = !message;
     p.textContent = message ? 'Los datos del reporte tienen un error y la página no se ha rehecho: ' + message : '';
   }
-  // Los agentes que están trabajando, en cada lista [data-agents]: qué hace cada uno y cuánto lleva.
-  // En «Tareas» cada uno va en su caja, con cuándo empezó y su última señal.
+  // Los agentes que están trabajando, en cada lista [data-agents]: qué hace cada uno y cuánto lleva. En su
+  // página cada uno va en su caja, con cuándo empezó y su última señal.
   function ago(iso) {
     var seconds = Math.max(0, Math.floor((Date.now() - new Date(iso)) / 1000));
     return seconds < 60 ? seconds + ' s' : Math.floor(seconds / 60) + ' min';
   }
-  // ----- Notas a un agente (o sobre una línea escrita a mano), desde «Tareas › En marcha». La página
+  // ----- Comentarios a un agente (en «Agentes») o sobre una tarea en marcha (en «Tareas»). La página
   // sólo las guarda: se las pasa la sesión que lanzó al agente, que marca cada una. Lo que se está
   // escribiendo se recuerda: ni un refresco ni que el agente acabe en ese momento lo borran.
   var NOTES = 'api/messages', notes = [], working = [], targets = {}, waitingReview = 0;
   var reviewBox = document.querySelector('[data-review]');
+  function kindOf(m) { return m.agent ? 'agent' : 'line'; }
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
   function draft(key, value) {
     var k = 'report-note:' + document.title + ':' + key;
@@ -478,7 +544,8 @@
       var list = targets[key].list; list.textContent = '';
       notes.forEach(function (m) { if (keyOf(m) === key) { shown[m.id] = true; list.appendChild(noteLine(m)); } });
     });
-    var orphans = notes.filter(function (m) { return !shown[m.id]; });
+    // Cada página, los suyos: los de un agente en «Agentes» y los de una tarea en «Tareas».
+    var orphans = notes.filter(function (m) { return !shown[m.id] && kindOf(m) === reviewBox.dataset.review; });
     var left = orphans.filter(function (m) { return m.status === 'sent'; });
     listNotes(reviewBox, left);
     // Lo último, arriba. No suma en la pestaña: ya no hay nada en marcha.
@@ -522,10 +589,13 @@
     });
     loadNotes();
   }
-  // El número de la pestaña «En marcha»: lo escrito a mano, los agentes en vivo y las notas por revisar.
+  // El número de la pestaña «En marcha»: las tareas y los comentarios por revisar. Los agentes, en la barra.
   function countRunning() {
-    document.querySelectorAll('[data-nothing-running]').forEach(function (p) { p.hidden = working.length + waitingReview > 0; });
-    document.querySelectorAll('[data-running-count]').forEach(function (s) { s.textContent = Number(s.dataset.lines) + working.length + waitingReview; });
+    document.querySelectorAll('[data-nothing-running]').forEach(function (p) { p.hidden = waitingReview > 0; });
+    document.querySelectorAll('[data-running-count]').forEach(function (s) { s.textContent = Number(s.dataset.lines) + waitingReview; });
+    document.querySelectorAll('[data-agent-count]').forEach(function (s) { s.textContent = working.length; s.hidden = !working.length; });
+    document.querySelectorAll('[data-agents-box]').forEach(function (box) { box.hidden = !working.length; });
+    document.querySelectorAll('[data-no-agents]').forEach(function (p) { p.hidden = working.length > 0 || !!document.querySelector('[data-agents] li'); });
   }
   function howLong(agent) {
     var minutes = Math.floor((Date.now() - new Date(agent.since)) / 60000);
@@ -538,10 +608,9 @@
         ul.textContent = '';
         list.forEach(function (agent) {
           var li = el('li'), running = howLong(agent);
-          li.appendChild(el('b', '', 'Agente:')); li.appendChild(document.createTextNode(agent.what + (running ? ' · ' + running : '')));
+          li.textContent = agent.what + (running ? ' · ' + running : '');
           ul.appendChild(li);
         });
-        ul.hidden = !list.length;
         return;
       }
       // En cajas: cada agente conserva la suya entre una vuelta y otra, para no borrar lo que se escribe.
@@ -612,9 +681,11 @@
     fetch('api/state', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
       showError(d.error);
       paintAgents(d.agents || []);
-      if (!seen) { seen = d; return; }
-      if (d.pages[page] !== seen.pages[page]) {
-        seen.pages[page] = d.pages[page];
+      // La página se compara con su propia huella, no con lo primero que diga el servidor: si los datos
+      // cambian mientras se carga, lo primero que dice ya es lo nuevo, y se quedaría con lo viejo.
+      if (!seen) seen = { build: document.documentElement.dataset.build || '', answers: d.answers, messages: d.messages };
+      if (d.pages[page] !== seen.build) {
+        seen.build = d.pages[page];
         if (forms.some(changed)) warnChanged(); else return reload();
       }
       if (d.answers !== seen.answers) { seen.answers = d.answers; load(true).catch(function () {}); }

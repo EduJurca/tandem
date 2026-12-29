@@ -22,6 +22,9 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.95em}
 
 header.page-head{padding:28px 0 8px}
 h1{font-size:1.6rem;margin:0 0 6px;text-wrap:balance}
+/* El título de la página y, a la derecha, el paso siguiente. */
+.with-next{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 24px}
+.next{font-weight:600;font-size:.95rem;white-space:nowrap}
 h2{font-size:1.25rem;margin:32px 0 2px;padding-top:8px}
 h3{font-size:1rem;margin:22px 0 10px;color:var(--brand)}
 h3 .n{color:var(--muted);font-weight:400;font-size:.85rem}
@@ -29,8 +32,7 @@ h4{font-size:1.05rem;line-height:1.3;margin:6px 0 4px;text-wrap:balance}
 .lead{color:var(--muted);margin:0 0 16px}
 .source{color:var(--muted);margin:0 0 6px;font-size:.9rem}
 .sub{color:var(--muted);margin:0 0 6px;font-size:.95rem}
-.counts{margin:4px 0 8px;font-size:.9rem;color:var(--muted)}
-.counts a,.done-note a,.resolved dd a{color:var(--button);font-weight:600}
+.done-note a,.resolved dd a{color:var(--button);font-weight:600}
 .no-server,.data-error{margin:0 0 8px;padding:10px 14px;border-radius:8px;background:var(--missing-bg);color:var(--missing-fg);font-size:.92rem}
 .data-error{margin:12px var(--side) 0}
 footer.page-foot{color:var(--muted);font-size:.8rem;padding:30px 0 40px}
@@ -44,7 +46,7 @@ table.summary{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.
 .summary th[scope=row]{overflow:hidden;text-overflow:ellipsis}
 .summary tfoot th,.summary tfoot td{border-bottom:0;font-weight:700}
 .summary .tot{font-weight:700}
-.summary .cell{font:inherit;color:inherit;background:none;border:0;border-radius:6px;padding:1px 9px;margin:-1px -9px;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.summary .cell{color:inherit;border-radius:6px;padding:1px 9px;margin:-1px -9px;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 .summary .cell:hover{background:var(--brand-bg);text-decoration-color:currentColor}
 .summary th.c-resolved,.summary td.c-resolved{color:var(--ok-fg)}
 .summary th.c-open,.summary td.c-open{color:var(--decide-fg);font-weight:700}
@@ -54,38 +56,41 @@ table.summary{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.
 .progress strong{font-size:1.05rem;color:var(--decide-fg);font-variant-numeric:tabular-nums;white-space:nowrap}
 .progress button{font:inherit;font-size:.88rem;font-weight:600;padding:5px 12px;border-radius:6px;border:1px solid var(--button);background:var(--paper);color:var(--button);cursor:pointer}
 
-/* Vistas y filtros: segunda barra fija, siempre a la vista. */
-.filters{position:sticky;top:var(--menu-h);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0 6px}
+/* «Resumen» son dos pantallas: el resumen y la lista. Cada una llena la ventana, y el guion no deja
+   que el desplazamiento se quede entre las dos. */
+.screen{min-height:calc(100vh - var(--menu-h));scroll-margin-top:var(--menu-h)}
+#overview{display:flow-root;padding-bottom:20px}
+
+/* Pestañas y filtros: segunda barra fija, siempre a la vista en la lista. */
+.filters{position:sticky;top:var(--menu-h);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:4px 0 8px}
 .filters .row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
-.filters .line{margin-top:6px;gap:6px 12px;min-height:26px}
-.filters .views{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.filters .tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-left:auto}
+.filters .tabs{margin:0 0 8px}
+.filters .tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .filters .folds{display:flex;gap:14px;margin-left:auto}
-/* Vistas y desplegables miden lo mismo. Una vista es un bloque gris; la que se mira, en negro. */
-.filters button{font:inherit;font-size:.85rem;border:0;border-radius:8px;color:var(--ink);cursor:pointer}
-.filters button span{color:var(--muted);font-variant-numeric:tabular-nums;margin-left:2px}
-.filters [data-view]{height:34px;padding:0 12px;font-weight:600;background:var(--box)}
-.filters [data-view]:hover{background:var(--brand-bg)}
-.filters button[aria-pressed=true]{background:var(--brand);color:#fff}
-.filters button[aria-pressed=true] span{color:inherit;opacity:.8}
+.filters .row button{font:inherit;font-size:.85rem;border:0;border-radius:8px;color:var(--ink);cursor:pointer}
 .filters select,.filters input[type=search]{font:inherit;font-size:.85rem;height:34px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
 /* La flecha del desplegable es nuestra: la del sistema queda pegada al borde. */
 .filters select{appearance:none;-webkit-appearance:none;padding:0 32px 0 10px;cursor:pointer;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5l4.5 4.5 4.5-4.5' fill='none' stroke='%235d6775' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center}
 .filters select.on{border-color:var(--brand);font-weight:600}
 .filters input[type=search]{width:170px}
 .filters .active{display:flex;flex-wrap:wrap;gap:6px}
-.filters .chip{background:var(--brand-bg);font-weight:600;padding:3px 10px}
-/* Lo que no filtra va como enlace, para que no compita con las vistas. */
+.filters .row .chip{background:var(--brand-bg);font-weight:600;padding:3px 10px}
+/* Lo que no filtra va como enlace. */
 .filters #clear,.filters .folds button{font-size:.82rem;padding:2px 0;background:none;color:var(--muted);text-decoration:underline;text-underline-offset:3px;border-radius:2px}
 .filters #clear:hover,.filters .folds button:hover{color:var(--ink)}
 .filters button:focus-visible,.filters select:focus-visible,.filters input:focus-visible,.zoom:focus-visible,summary:focus-visible,.q button:focus-visible,.progress button:focus-visible,.cell:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 #count{font-size:.85rem;color:var(--muted);margin:0}
 .live-notice{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:20;font:inherit;font-size:.9rem;font-weight:600;padding:10px 18px;border-radius:8px;border:1px solid var(--partial-fg);background:var(--partial-bg);color:var(--partial-fg);cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)}
 
-/* Cada sección de «Pendientes» lleva su cabecera: una banda de borde a borde con el título, cuántas hay y qué son,
+/* Cada sección de «Resumen» lleva su cabecera: una banda de borde a borde con el título, cuántas hay y qué son,
    pegada a sus tarjetas y fija bajo la barra mientras se baja por la sección. El aire, encima.
    Dentro, el grupo es un rótulo pequeño; debajo, las tarjetas. */
-main>section.sec{margin-top:40px;scroll-margin-top:calc(var(--nav-h,110px) + 8px)}
+/* La banda sólo sale en «Todo»; en las demás pestañas el título es la pestaña. */
+main:not([data-all]) .sec-head,main[data-all] .in-tab{display:none}
+main:not([data-all])>section.sec{margin-top:16px}
+main:not([data-all]) :is(.card,.resolved){scroll-margin-top:calc(var(--nav-h,110px) + 12px)}
+main[data-all]>section.sec{margin-top:40px}
+main>section.sec{scroll-margin-top:calc(var(--nav-h,110px) + 8px)}
 .sec-head{position:sticky;top:var(--nav-h,110px);z-index:3;background:var(--ink);color:#fff;margin:0 calc(-1*var(--side)) 12px;padding:9px var(--side) 10px}
 .sec-head h2{margin:0;padding:0;font-size:1.3rem;color:#fff}
 .sec-head h2 .n{font-weight:400;font-size:1rem;opacity:.75;font-variant-numeric:tabular-nums}
@@ -124,8 +129,15 @@ main>section.sec{margin-top:40px;scroll-margin-top:calc(var(--nav-h,110px) + 8px
 .k-claimed{background:var(--claimed-bg);color:var(--claimed-fg)}.k-decide{background:var(--decide-bg);color:var(--decide-fg)}
 .k-unchecked,.status{background:var(--neutral-bg);color:var(--neutral-fg)}
 .status-other{background:var(--claimed-bg);color:var(--claimed-fg)}.status-deferred{background:var(--partial-bg);color:var(--partial-fg)}
-.res-state,.answered{background:var(--ok-bg);color:var(--ok-fg)}
-.partly .res-state,.res-state.partly{background:var(--partial-bg);color:var(--partial-fg)}
+.answered{background:var(--ok-bg);color:var(--ok-fg)}
+/* Dicho sin gritar: con borde, sin relleno ni negrita. Igual que los recuentos. */
+.res-state{border:1px solid currentColor;padding:1px 8px;font-weight:400;color:var(--ok-fg)}
+.partly .res-state,.res-state.partly{color:var(--partial-fg)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.tally{border:1px solid var(--line);border-radius:999px;padding:2px 11px;font-size:.88rem;background:var(--paper);color:var(--ink);text-decoration:none;font-variant-numeric:tabular-nums}
+.tally:hover{border-color:currentColor}
+.tally:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tally.c-resolved{color:var(--ok-fg)}.tally.c-open{color:var(--decide-fg)}
 .review{background:#fff1c2;color:#7a5d00}
 .grp{font-weight:600;color:var(--ink)}
 .id{margin-left:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
@@ -265,23 +277,27 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 .waiting-session li{border-left:4px solid var(--ok-fg)}
 .waiting-tag{background:var(--ok-bg);color:var(--ok-fg);border-radius:999px;font-size:.75rem;font-weight:600;padding:2px 8px;margin-right:8px;white-space:nowrap}
 .waiting-title{font-weight:600}
+.asks{white-space:nowrap;font-size:.86rem;font-weight:600}
 .waiting-session .change{display:inline-block;margin-top:4px;font-size:.86rem;font-weight:600}
 .see{margin:8px 0 0;font-size:.88rem}.see a{color:var(--button);font-weight:600}
 .n-src{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
 .plain-list{margin:0 0 6px;padding:0;list-style:none;display:grid;gap:6px}
-[data-agents] b{font-weight:600;margin-right:6px}
 .plain-list.agents li{border-left:4px solid var(--decide-fg)}
 .plain-list.agents b{display:block;font-family:inherit;color:var(--ink);font-weight:700;margin:0}
 .plain-list.agents span{color:var(--muted);font-size:.86rem;font-variant-numeric:tabular-nums}
-/* «Tareas» en pestañas. */
+/* Pestañas: las partes de «Tareas» y los estados de «Resumen». */
 section[data-part]{scroll-margin-top:calc(var(--menu-h) + 12px)}
 .tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line);margin:10px 0 16px}
-.tabs a{padding:8px 14px;font-weight:600;font-size:.95rem;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px;border-radius:6px 6px 0 0}
-.tabs a:hover{background:rgba(0,0,0,.04)}
-.tabs a[aria-current]{color:var(--ink);border-bottom-color:var(--brand)}
-.tabs a:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.tabs :is(a,button){font-family:inherit;line-height:inherit;border:0;background:none;cursor:pointer;padding:8px 14px;font-weight:600;font-size:.95rem;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px;border-radius:6px 6px 0 0}
+.tabs :is(a,button):hover{background:rgba(0,0,0,.04)}
+.tabs :is(a,button)[aria-current]{color:var(--ink);border-bottom-color:var(--brand)}
+.tabs :is(a,button):focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.tabs small{margin-left:6px;font-size:.78rem;font-weight:400}
 .tabs span{display:inline-block;min-width:1.5em;text-align:center;margin-left:4px;padding:0 6px;border-radius:999px;background:var(--brand-bg);color:var(--ink);font-size:.78rem;font-variant-numeric:tabular-nums}
-.panel [data-agents]{margin-bottom:0}
+.panel [data-agents-box]{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.panel [data-agents-box] h3{margin:0}
+.p-running:has([data-agents-box]:not([hidden]))>.go{margin-top:0}
+.panel .rest{color:var(--muted)}
 /* Notas a un agente desde «En marcha»: el botón, la caja para escribir y cada nota con su estado. */
 .plain-list.agents li.ended{border-left-color:var(--muted)}
 .say,.say-box button,.unsend,.dismiss{font:inherit;font-size:.8rem;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--muted);padding:2px 10px;cursor:pointer}
@@ -323,7 +339,7 @@ li:has(>.say:not([hidden])){position:relative;padding-right:14rem;min-height:54p
 .done-table a{color:var(--button);font-weight:600;white-space:nowrap}
 
 /* Más estrecho: los filtros en una fila propia, a partes iguales; la marca del menú deja sitio. */
-@media (max-width:900px){.filters .tools{flex:1 1 100%;margin-left:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.filters select,.filters input[type=search]{width:100%;min-width:0}}
-@media (max-width:640px){li:has(>.say:not([hidden])){padding-right:14px}.say{position:static;display:block;transform:none;margin:8px 0 0 auto}.menu .brand{display:none}.menu .wrap{justify-content:flex-end}.menu a{padding:0 11px}.filters .tools{grid-template-columns:repeat(2,minmax(0,1fr))}.summary th,.summary td{padding:6px 6px}}
+@media (max-width:900px){.filters .tools{flex:1 1 100%;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}.filters select,.filters input[type=search]{width:100%;min-width:0}}
+@media (max-width:640px){li:has(>.say:not([hidden])){padding-right:14px}.say{position:static;display:block;transform:none;margin:8px 0 0 auto}.menu .brand{display:none}.menu .wrap{justify-content:flex-end}.menu a{padding:0 11px}.tabs :is(a,button){padding:7px 10px}.summary th,.summary td{padding:6px 6px}}
 @media (max-width:900px){.card.has-side .body{display:block}.folded .meta .ref{display:none}.resolved{display:block}.before-after{grid-template-columns:1fr;margin-top:12px}.point{display:block}.point .q{margin-top:10px}}
 @media (max-width:520px){:root{--side:12px}.folded .meta .grp{display:none}table.summary{table-layout:auto}h1{font-size:1.3rem}.filters{position:static}.sec-head{position:static}}

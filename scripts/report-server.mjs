@@ -8,7 +8,7 @@
 //   - sólo sirve las cuatro páginas de site/ y las imágenes de captures/. Ni report.json, ni
 //     answers.json, ni listados de carpetas.
 //
-//   GET    /api/state             cuándo cambiaron las páginas y las respuestas (para ponerse al día)
+//   GET    /api/state             la huella de cada página y cuándo cambiaron las respuestas (para ponerse al día)
 //   GET    /api/answers           { answers: { <id>: {...} } }
 //   POST   /api/answers           guarda { id, option (1..n o null), text }
 //   DELETE /api/answers?id=<id>   quita la respuesta
@@ -23,7 +23,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { workingAgents } from './report-agents.mjs';
 import { NoteError, addMessage, localIso, readMessages, removeMessage } from './report-messages.mjs';
 import { IMAGE_RE, capturesSignature, loadReport, projectsOf, readQuestions } from './report-model.mjs';
-import { SECTIONS, renderSite, writeSite } from './report-render.mjs';
+import { BUILD_RE, SECTIONS, renderSite, writeSite } from './report-render.mjs';
 
 export const DEFAULT_PORT = 8799;
 const MAX_BODY = 20_000;
@@ -195,9 +195,22 @@ export function createReportServer(dir, { port = DEFAULT_PORT, watchMs = 1000, l
     return agents.list;
   }
 
+  // La huella de cada página escrita. Se lee del fichero, y sólo cuando cambia: con los datos rotos se
+  // sirven las que hubiera de antes.
+  const builds = new Map();
+  function buildOf(file) {
+    const at = mtime(file);
+    if (builds.get(file)?.at !== at) {
+      let build = '';
+      try { build = readFileSync(file, 'utf8').match(BUILD_RE)?.[1] || ''; } catch { /* aún no existe */ }
+      builds.set(file, { at, build });
+    }
+    return builds.get(file).build;
+  }
+
   function state() {
     const pages = {};
-    for (const [key, file] of SECTIONS) pages[key] = mtime(join(site, file));
+    for (const [key, file] of SECTIONS) pages[key] = buildOf(join(site, file));
     return { pages, answers: mtime(join(dir, 'answers.json')), messages: mtime(join(dir, 'messages.json')), error: lastError, agents: workingNow() };
   }
 

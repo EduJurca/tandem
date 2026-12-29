@@ -322,7 +322,11 @@ function validateToday(today, report, dir, issues, answers) {
       });
     }
   }
-  checkLines(today.in_progress, 'today.in_progress', issues, ['n', 'text', 'short']);
+  checkLines(today.in_progress, 'today.in_progress', issues, ['n', 'text', 'short', 'item']);
+  // El punto del reporte que se está haciendo, para enlazar a lo que pide.
+  (Array.isArray(today.in_progress) ? today.in_progress : []).forEach((line, i) => {
+    if (isObj(line) && line.item !== undefined && !items.has(line.item)) issues.err(`today.in_progress[${i}]`, `item: "${line.item}" is not an item of the report`);
+  });
   checkLines(today.decided, 'today.decided', issues, ['n', 'text', 'answer']);
   (Array.isArray(today.decided) ? today.decided : []).forEach((line, i) => {
     if (isObj(line) && line.answer !== undefined && !isObj(answers[line.answer])) issues.warn(`today.decided[${i}]`, `there is no saved answer for "${line.answer}": shown without what was said`);

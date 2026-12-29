@@ -1,4 +1,4 @@
-// report-messages.mjs — las notas que la persona escribe desde «En marcha» a un agente que está
+// report-messages.mjs — las notas que la persona escribe desde la página a un agente que está
 // trabajando, o sobre una línea escrita a mano: «al revisar los colores, revisa también…».
 //
 // El servidor sólo las guarda. Quien se las pasa al agente es la sesión que lo lanzó: las lee con
@@ -19,7 +19,7 @@ export const MAX_NOTE = 2000;
 export const MAX_REPLY = 4000;
 const MAX_NOTES = 500;
 const AGENT_ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
-const NOTE = 'Notes written on the report\'s page ("En marcha" > "Añadir Comentario") for a working agent or a line in progress. '
+const NOTE = 'Notes written on the report\'s page ("Añadir Comentario") for a working agent or a line in progress. '
   + 'They are the words of the person using the page. The session that launched the agent passes them on: '
   + '`tandem-report messages <report>` lists the ones that wait, `tandem-report message <report> <id> --status delivered|done [--reply "..."]` marks them.';
 
