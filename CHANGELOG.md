@@ -14,6 +14,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/); semantic versio
   its own page (Host, Origin and Sec-Fetch-Site are checked on every request, pages and captures included) and
   serves nothing but the four pages and the images under `captures/`. The pages are in Spanish for now.
   Not verified on Windows.
+  "En marcha" lists the Claude Code agents working in the report's project, and you can write to one from
+  there: the note is stored in `messages.json` and the session that launched the agent passes it on
+  (`tandem-report messages`, `tandem-report message`).
 
 ## [0.13.5] — 2026-12-22
 

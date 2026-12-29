@@ -40,7 +40,9 @@ function startedAt(file) {
   return any;
 }
 
-// [{ what, since, last }] por orden de llegada (`last`: la última vez que escribió en su registro). `projects`: rutas absolutas de los proyectos del reporte.
+// [{ id, what, since, last }] por orden de llegada (`id`: el de su fichero agent-<id>, con el que se le
+// puede escribir; `last`: la última vez que escribió en su registro). `projects`: rutas absolutas de
+// los proyectos del reporte.
 export function workingAgents(projects, { env = process.env, now = Date.now() } = {}) {
   const out = [];
   for (const project of projects) {
@@ -59,7 +61,7 @@ export function workingAgents(projects, { env = process.env, now = Date.now() } 
           if (now - lastWrite > SILENT_MS) continue;
           const meta = JSON.parse(readFileSync(join(dir, name), 'utf8'));
           if (meta.finished) continue;
-          out.push({ what: typeof meta.description === 'string' && meta.description.trim() ? meta.description.trim() : 'Agente sin descripción', since: startedAt(log), last: new Date(lastWrite).toISOString() });
+          out.push({ id: name.slice('agent-'.length, -'.meta.json'.length), what: typeof meta.description === 'string' && meta.description.trim() ? meta.description.trim() : 'Agente sin descripción', since: startedAt(log), last: new Date(lastWrite).toISOString() });
         } catch { /* a medio escribir: sale en la vuelta siguiente */ }
       }
     }

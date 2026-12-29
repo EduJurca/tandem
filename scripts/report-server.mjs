@@ -12,11 +12,15 @@
 //   GET    /api/answers           { answers: { <id>: {...} } }
 //   POST   /api/answers           guarda { id, option (1..n o null), text }
 //   DELETE /api/answers?id=<id>   quita la respuesta
+//   GET    /api/messages          { messages: [...] }: las notas a los agentes (report-messages.mjs)
+//   POST   /api/messages          guarda { agent: { id, what } | line: { n, text }, text }
+//   DELETE /api/messages?id=<id>  quita una nota que aún no se ha pasado
 
 import { createReadStream, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 import { workingAgents } from './report-agents.mjs';
+import { NoteError, addMessage, localIso, readMessages, removeMessage } from './report-messages.mjs';
 import { IMAGE_RE, capturesSignature, loadReport, projectsOf, readQuestions } from './report-model.mjs';
 import { SECTIONS, renderSite, writeSite } from './report-render.mjs';
 
@@ -34,11 +38,7 @@ class Rejection extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-// Hora local sin zona, como la de las aclaraciones: se comparan como texto.
-export function localIso(d = new Date()) {
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-}
+export { localIso };
 
 const mtime = (file) => { try { return statSync(file, { bigint: true }).mtimeNs.toString(); } catch { return ''; } };
 
@@ -197,7 +197,7 @@ export function createReportServer(dir, { port = DEFAULT_PORT, watchMs = 1000, l
   function state() {
     const pages = {};
     for (const [key, file] of SECTIONS) pages[key] = mtime(join(site, file));
-    return { pages, answers: mtime(join(dir, 'answers.json')), error: lastError, agents: workingNow() };
+    return { pages, answers: mtime(join(dir, 'answers.json')), messages: mtime(join(dir, 'messages.json')), error: lastError, agents: workingNow() };
   }
 
   async function handle(req, res) {
@@ -223,6 +223,19 @@ export function createReportServer(dir, { port = DEFAULT_PORT, watchMs = 1000, l
       json(res, 405, { error: 'Método no admitido.' });
       return;
     }
+    if (path === '/api/messages') {
+      if (read) { json(res, 200, { messages: readMessages(dir) }); return; }
+      if (req.method === 'POST') { json(res, 200, { message: addMessage(dir, await readBody(req)) }); return; }
+      if (req.method === 'DELETE') {
+        const id = url.searchParams.get('id');
+        if (!id) throw new Rejection(400, 'Falta el id de la nota.');
+        removeMessage(dir, id);
+        json(res, 200, { removed: id });
+        return;
+      }
+      json(res, 405, { error: 'Método no admitido.' });
+      return;
+    }
     if (!read) { json(res, 405, { error: 'Método no admitido.' }); return; }
     if (PAGE_FILES.has(page)) { sendFile(req, res, join(site, page.slice(1))); return; }
     if (path.startsWith('/captures/') && IMAGE_RE.test(path)) {
@@ -235,7 +248,7 @@ export function createReportServer(dir, { port = DEFAULT_PORT, watchMs = 1000, l
   const server = createServer((req, res) => {
     handle(req, res).catch((e) => {
       if (res.headersSent) { res.destroy(); return; }
-      if (e instanceof Rejection) json(res, e.status, { error: e.message });
+      if (e instanceof Rejection || e instanceof NoteError) json(res, e.status, { error: e.message });
       else { log(`error: ${e.stack || e.message}`); json(res, 500, { error: 'Error del servidor.' }); }
     });
   });

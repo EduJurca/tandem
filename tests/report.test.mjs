@@ -18,6 +18,7 @@ const { loadReport, validate } = await import('../scripts/report-model.mjs');
 const { workingAgents, sessionsDirOf } = await import('../scripts/report-agents.mjs');
 const { renderSite, writeSite } = await import('../scripts/report-render.mjs');
 const { createReportServer } = await import('../scripts/report-server.mjs');
+const { addMessage, readMessages, removeMessage, updateMessage } = await import('../scripts/report-messages.mjs');
 const { main } = await import('../scripts/report.mjs');
 
 let pass = 0; let fail = 0;
@@ -146,6 +147,7 @@ const AGENTS_ENV = { CLAUDE_CONFIG_DIR: join(TMP, 'claude') };
   const found = workingAgents([PROJECT], { env: AGENTS_ENV, now: Date.now() });
   ok('the project folder maps to its sessions folder', sessionsDirOf('/Users/x/Mi proyecto', AGENTS_ENV).endsWith('-Users-x-Mi-proyecto'));
   ok('working agents are listed oldest first, with their description', found.map((a) => a.what).join('|') === 'Capturar las pantallas|Agente sin descripción|Revisar las remesas');
+  ok('each one carries the id of its file, to write to it', found.map((a) => a.id).join() === 'a2,a4,a1');
   ok('each one says since when, and its last sign of life', found[0].since === '2027-01-01T10:00:00Z' && !Number.isNaN(Date.parse(found[0].last)));
   ok('since when is its own task, not what it inherited from the session that launched it', found[2].since === '2027-01-01T10:05:00Z');
   ok('only the description comes out, not what was asked', !JSON.stringify(found).includes('encargo'));
@@ -217,6 +219,7 @@ process.stdout.write('[report render]\n');
     && realPages['now.html'].includes('<div class="thread"><div class="me">') && realPages['now.html'].includes('Decidido.</li>'));
   writeFileSync(join(dir, 'report.json'), JSON.stringify(report));
   writeFileSync(join(dir, 'today.json'), JSON.stringify(exampleToday()));
+  ok('in progress: each line by hand can take a note, and unsent notes have a place', pages['now.html'].includes('<li data-line="') && pages['now.html'].includes('<div class="notes-review" data-review hidden><h3>Para la revisión</h3>'));
   ok('first write: four files', writeSite(dir, pages).length === 4);
   ok('site/ and its pages are for their owner only', process.platform === 'win32' || ((statSync(join(dir, 'site')).mode & 0o777) === 0o700 && (statSync(join(dir, 'site', 'index.html')).mode & 0o777) === 0o600));
   ok('second write: nothing changes', writeSite(dir, pages).length === 0);
@@ -295,6 +298,36 @@ process.stdout.write('[report server]\n');
   ok('answers are listed', Object.keys((await call('/api/answers')).data.answers).sort().join() === 'fis-01,t-subir,t-sufijo');
   ok('an answer is removed', (await call('/api/answers?id=t-subir', { method: 'DELETE' })).data.removed === 't-subir' && !(await call('/api/answers')).data.answers['t-subir']);
 
+  // Notas a los agentes: la página las guarda, y sólo quita las que aún no se han pasado.
+  const note = (payload, headers = { 'Content-Type': 'application/json' }) => call('/api/messages', { method: 'POST', headers, body: JSON.stringify(payload) });
+  ok('state: no notes yet', (await call('/api/state')).data.messages === '' && (await call('/api/messages')).data.messages.length === 0);
+  const sent = await note({ agent: { id: 'a1', what: 'Revisar las remesas' }, text: '  Revisa también los bordes. ' });
+  ok('a note to an agent is saved as sent, with its id and the time', sent.status === 200 && /^m-[0-9a-f]{8}$/.test(sent.data.message.id) && sent.data.message.status === 'sent'
+    && sent.data.message.text === 'Revisa también los bordes.' && sent.data.message.agent.id === 'a1' && sent.data.message.line === null && /^\d{4}-\d\d-\d\dT/.test(sent.data.message.date));
+  const onLine = await note({ line: { n: 3, text: 'Subiendo el front' }, text: 'Espera al back.' });
+  ok('a note can go to a line written by hand', onLine.data.message.line.text === 'Subiendo el front' && onLine.data.message.agent === null);
+  ok('a note without text, without a target or with a strange agent id → 400', (await note({ agent: { id: 'a1', what: 'x' }, text: '  ' })).status === 400
+    && (await note({ text: 'hola' })).status === 400 && (await note({ agent: { id: '../../x', what: 'x' }, text: 'hola' })).status === 400);
+  ok('a note that is too long → 400 or 413', [400, 413].includes((await note({ agent: { id: 'a1', what: 'x' }, text: 'x'.repeat(2001) })).status));
+  ok('another Host or Origin cannot read or write notes', (await call('/api/messages', { headers: evil })).status === 403
+    && (await note({ agent: { id: 'a1', what: 'x' }, text: 'hola' }, { 'Content-Type': 'application/json', Origin: 'http://evil.example' })).status === 403);
+  ok('messages.json is for its owner only and is not served', process.platform === 'win32' || (statSync(join(dir, 'messages.json')).mode & 0o777) === 0o600);
+  ok('/messages.json is not served', (await call('/messages.json')).status === 404);
+  ok('state: the notes changed', (await call('/api/state')).data.messages !== '');
+  const passed = updateMessage(dir, sent.data.message.id, { status: 'delivered', reply: ' Hecho así. ' });
+  ok('the session marks it as passed on and replies', passed.status === 'delivered' && passed.reply.text === 'Hecho así.' && /^\d{4}/.test(passed.delivered)
+    && (await call('/api/messages')).data.messages[0].status === 'delivered');
+  ok('done keeps when it was passed on', (() => { const m = updateMessage(dir, sent.data.message.id, { status: 'done' }); return m.status === 'done' && m.delivered === passed.delivered && !!m.done && m.reply.text === 'Hecho así.'; })());
+  ok('a note already passed on cannot be removed from the page', (await call(`/api/messages?id=${sent.data.message.id}`, { method: 'DELETE' })).status === 409);
+  ok('a note still waiting can be removed', (await call(`/api/messages?id=${onLine.data.message.id}`, { method: 'DELETE' })).status === 200 && readMessages(dir).length === 1 && removeMessage(dir, 'nope') === false);
+  let refusedUpdate = '';
+  try { updateMessage(dir, 'nope', { status: 'done' }); } catch (e) { refusedUpdate = e.message; }
+  ok('marking a note that does not exist says so', refusedUpdate.includes('no note "nope"'));
+  writeFileSync(join(dir, 'messages.json'), 'roto');
+  ok('a broken messages.json is not overwritten', (await note({ agent: { id: 'a1', what: 'x' }, text: 'hola' })).status === 500 && readFileSync(join(dir, 'messages.json'), 'utf8') === 'roto');
+  rmSync(join(dir, 'messages.json'));
+  ok('addMessage works without the server too', addMessage(dir, { agent: { id: 'a2', what: 'Capturar' }, text: 'x' }).status === 'sent');
+
   // Sin proyecto no hay agentes; con él, salen en el estado que piden las páginas.
   ok('state: no project, no agents', (await call('/api/state')).data.agents.length === 0);
   process.env.CLAUDE_CONFIG_DIR = AGENTS_ENV.CLAUDE_CONFIG_DIR;
@@ -349,6 +382,18 @@ process.stdout.write('[report cli]\n');
   ok('answers: nothing answered, one question waiting', answers.answered.length === 0 && answers.unanswered.map((u) => u.id).join() === 'fis-01');
   ok('a path works as well as a name', (await run('check', dir)).code === 0);
   ok('mark-script prints the script that marks a screen', existsSync((await run('mark-script')).out) && (await run('mark-script')).out.endsWith('mark.js'));
+  // Las notas para los agentes: las que esperan, marcarlas y contestar.
+  const first = addMessage(dir, { agent: { id: 'a1', what: 'Revisar las remesas' }, text: 'Mira también los bordes.' });
+  const waitingNotes = JSON.parse((await run('messages', 'prueba')).out);
+  ok('messages prints the notes that wait, with the agent\'s id', waitingNotes.messages.length === 1 && waitingNotes.messages[0].agent.id === 'a1' && waitingNotes.messages[0].text === 'Mira también los bordes.');
+  ok('messages --wait returns at once when one waits', JSON.parse((await run('messages', 'prueba', '--wait')).out).messages.length === 1);
+  const marked = await run('message', 'prueba', first.id, '--status', 'delivered', '--reply', 'Lo miro al acabar la tabla.');
+  ok('message marks it and replies', marked.code === 0 && JSON.parse(marked.out).status === 'delivered' && JSON.parse(marked.out).reply.text === 'Lo miro al acabar la tabla.');
+  ok('once passed on it no longer waits, and --all still shows it', JSON.parse((await run('messages', 'prueba')).out).messages.length === 0 && JSON.parse((await run('messages', 'prueba', '--all')).out).messages.length === 1);
+  let usage = '';
+  try { await main(['message', 'prueba', first.id, '--status', 'read']); } catch (e) { usage = e.message; }
+  ok('message refuses a status that is not one', usage.includes('delivered or done'));
+  ok('message refuses an id that is not a note', (await run('message', 'prueba', 'm-nope', '--status', 'done')).out.includes('no note "m-nope"'));
   ok('an unknown command fails', (await run('nope')).code === 1);
   // Con la salida cortada no revienta (EPIPE): `tandem-report answers … | head -1`.
   if (process.platform !== 'win32') {
