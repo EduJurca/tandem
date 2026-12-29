@@ -331,6 +331,7 @@
       s.textContent = left;
       if (panel) { panel.querySelector('.go').hidden = !left; panel.querySelector('[data-nothing-left]').hidden = left > 0; }
     });
+    document.querySelectorAll('[data-reviewed]').forEach(function (li) { li.hidden = !!saved[li.dataset.reviewed]; li.parentNode.hidden = !li.parentNode.querySelector('li:not([hidden])'); });
     // Sin nada que contestar, el inicio no manda a contestar: lleva a lo que está en marcha.
     document.querySelectorAll('[data-go-answer]').forEach(function (a) { a.hidden = !missing.length; });
     document.querySelectorAll('[data-go-running]').forEach(function (a) { a.hidden = missing.length > 0; });

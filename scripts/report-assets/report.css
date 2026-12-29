@@ -246,12 +246,12 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 .panel .go{margin-top:auto;padding-top:6px;align-self:flex-start}
 /* La franja de arriba, a medias: lo que espera respuesta y lo que hay por revisar. */
 .halves{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.p-line{align-content:center;flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 18px}
+.p-line{align-content:flex-start;flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 18px}
 /* En la línea de arriba todo comparte renglón, y el enlace va a la derecha (en las cajas va abajo,
    a la izquierda). */
 .panel.p-line h2,.panel.p-line p{margin:0}.panel.p-line .go{margin:0 0 0 auto;padding-top:0;align-self:center}
-.panel.p-answers ul{order:1;flex:1 0 100%;columns:2 340px;column-gap:32px;margin:6px 0 4px}
-.p-answers li{break-inside:avoid}
+.panel.p-line ul{order:1;flex:1 0 100%;columns:2 340px;column-gap:32px;margin:6px 0 4px}
+.p-line li{break-inside:avoid}
 @media (max-width:1100px){.home{grid-template-columns:repeat(2,minmax(0,1fr))}.p-plan{grid-row:span 2}}
 @media (max-width:900px){.halves{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:700px){.home{grid-template-columns:minmax(0,1fr)}.p-plan{grid-row:auto}}
@@ -271,7 +271,7 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 .point .shot{margin:10px 0 0}.point .shot figcaption{font-weight:600;margin:0 0 4px}
 /* Un punto que se ha vuelto a preguntar: lo que dijo la persona y, sangrado, lo que se le contesta. */
 .new-mark{background:#b45309;color:#fff;border-radius:999px;font-size:.74rem;font-weight:700;padding:1px 9px;margin-left:8px;white-space:nowrap}
-.point:has(.new-mark:not([hidden])){border-left:5px solid #b45309}
+:is(.point,.to-review):has(.new-mark:not([hidden])){border-left:5px solid #b45309}
 .thread{grid-column:1/-1;margin:2px 0 8px;display:grid;gap:8px}
 .thread p{margin:0}.thread .who{font-size:.78rem;font-weight:700;color:var(--muted)}
 .thread .you{justify-self:start;max-width:min(100%,900px);background:var(--bg);border-radius:8px;padding:8px 14px}
@@ -293,6 +293,9 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 .plain-list.agents span{color:var(--muted);font-size:.86rem;font-variant-numeric:tabular-nums}
 /* «Por revisar»: lo terminado, en una línea; abierto, lo hecho y las dos respuestas. */
 .to-review{background:var(--box);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:0 0 8px;font-size:.94rem;scroll-margin-top:calc(var(--menu-h) + 12px)}
+/* La contestación se lee con la tarea plegada; al darle el visto bueno, ya no hace falta. */
+.to-review>.thread{margin:8px 0 6px}
+.to-review.is-answered.folded>.thread{display:none}
 .where{border:1px solid var(--line);border-radius:999px;padding:1px 8px;background:var(--paper)}
 .verdict{margin:16px 0 0;padding:12px 14px;border:1px solid #bdd6ee;border-radius:8px;background:var(--decide-bg)}
 .verdict-ask{margin:0 0 8px;font-weight:700}

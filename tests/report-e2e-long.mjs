@@ -94,5 +94,20 @@ await testInBrowser('report e2e, long', async ({ ok, url, dir, todayFile, evalua
   ok('review: the answer can be changed or removed', !answersNow()['rev-res-01']);
   await go(`${url}now.html?last#rev-res-13`);
   ok('review: a link to one behind the button shows it open', await evaluate(`(() => { const b = document.querySelector('#rev-res-13'), r = b.getBoundingClientRect(); return b.offsetHeight > 50 && r.top >= 0 && r.top < innerHeight; })()`));
+  // Pidió un cambio: vuelve la primera, con lo que dijo y la contestación a la vista sin abrirla.
+  const back = review.map((r) => (r.item === 'res-02' ? { ...r, id: 'rev-res-02-2', thread: [{ answer: 'rev-res-02', reply: 'Ya va en gris.' }] } : r));
+  writeFileSync(todayFile, JSON.stringify({ review: back, in_progress: [lineOf(1)] }));
+  await until(async () => { await sleep(200); return readFileSync(join(dir, 'site', 'now.html'), 'utf8').includes('id="rev-res-02-2"'); }, 'the reply to be written', 10000);
+  await go(`${url}now.html?reply#review`);
+  ok('review: with a reply it comes back first, and both are read with it folded', await evaluate(`(() => { const b = document.querySelector('.to-review'), t = b.querySelector('.thread'); return b.id === 'rev-res-02-2' && b.classList.contains('folded') && t.offsetHeight > 0 && t.textContent.includes('«el color del borde»') && t.textContent.includes('Ya va en gris.') && b.querySelector('.body').offsetHeight === 0; })()`));
+  await go(`${url}index.html`);
+  const halves = () => evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return { list: r('.p-review ul').height > 0, level: Math.abs(r('.p-answers h2').top - r('.p-review h2').top) < 1 }; })()`);
+  const named = await halves();
+  ok('index: it names what has a reply, and the titles of the two halves stay level', named.list && named.level);
+  await go(`${url}now.html?ok#review`);
+  await evaluate(`(() => { const b = document.querySelector('#rev-res-02-2'); b.querySelector('.top').click(); b.querySelector('.yes').click(); })()`);
+  await until(() => evaluate(`document.querySelector('#rev-res-02-2').hidden`), 'the go-ahead to the change');
+  await go(`${url}index.html`);
+  ok('index: once it is right it is no longer named', !(await halves()).list);
   ok(`no page error in all of it${problems.length ? `: ${problems.join(' | ')}` : ''}`, problems.length === 0);
 }, { prepare: longReport });
