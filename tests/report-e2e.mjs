@@ -245,6 +245,8 @@ try {
   for (const p of today.points) delete p.clarification;
   writeFileSync(todayFile, JSON.stringify(today, null, 2));
   for (const id of pendingIds) await evaluate(`fetch('api/answers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: ${JSON.stringify(id)}, text: 'vale' }) }).then((r) => r.ok)`);
+  // (las peticiones salen de la página sin esperar: se espera a verlas guardadas)
+  await until(() => { const saved = JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8')).answers; return pendingIds.every((id) => saved[id]); }, 'every question to be answered');
   await go(`${url}now.html`);
   await until(() => evaluate(`!document.querySelector('section[data-part="in-progress"]').hidden`), 'Tratando to open on «En marcha» when nothing waits');
   ok('now: with nothing to answer, Tratando opens on «En marcha»', await evaluate(`document.querySelector('[data-tab="in-progress"]').getAttribute('aria-current') === 'true' && document.querySelector('[data-tab="decide"] span').textContent === '0'`));
@@ -254,6 +256,7 @@ try {
   await go(`${url}index.html`);
   ok('index: with nothing to answer, the link goes to what is in progress', await evaluate(`document.querySelector('[data-go-answer]').hidden && !document.querySelector('[data-go-running]').hidden && !document.querySelector('[data-all-answered]').hidden`));
   for (const id of pendingIds) await evaluate(`fetch('api/answers?id=' + encodeURIComponent(${JSON.stringify(id)}), { method: 'DELETE' }).then((r) => r.ok)`);
+  await until(() => { const saved = JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8')).answers; return pendingIds.every((id) => !saved[id]); }, 'those answers to be removed again');
 
   // Marcar una pantalla antes de capturarla: recuadro y texto, y se quita.
   await go(`${url}index.html`);
@@ -319,6 +322,30 @@ try {
   ok('now: removing it takes it out of the file too', readMessages(dir).length === 1);
   await until(() => evaluate(`document.querySelector('${running} [data-agents]').hidden`), 'the finished agent to go away', 10000);
   ok('now: the agent goes away when it finishes, and the count with it', await evaluate(`document.querySelector('[data-tab="in-progress"] span').textContent`) === '1');
+
+  // A lo ancho de un portátil y más estrecho: Inicio sin huecos y ninguna página se sale por la derecha.
+  const size = (width) => call('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+  const cameFrom = await evaluate(`location.href`);
+  await size(1288);
+  await go(`${url}index.html`);
+  ok('index at 1288: what waits on top across the width, the other three in one row, equally tall', await evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const a = r('.p-answers'), p = r('.p-plan'), g = r('.p-running'), c = r('.p-counts'), home = r('.home'); return Math.abs(a.width - home.width) < 1 && p.top === g.top && g.top === c.top && p.height === g.height && g.height === c.height && a.bottom < p.top && Math.abs(c.right - home.right) < 1; })()`));
+  ok('index: the link of each panel sits at its bottom', await evaluate(`[...document.querySelectorAll('.p-plan .go, .p-running .go, .p-counts .go')].every((a) => Math.abs(a.getBoundingClientRect().bottom - document.querySelector('.p-plan .go').getBoundingClientRect().bottom) < 1)`));
+  await size(900);
+  ok('index at 900: the plan on the left, the other two stacked on its right', await evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const p = r('.p-plan'), g = r('.p-running'), c = r('.p-counts'); return g.left > p.right && c.left === g.left && c.top > g.bottom && Math.abs(c.bottom - p.bottom) < 1; })()`));
+  await size(400);
+  ok('index at 400: one under the other', await evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return r('.p-running').top > r('.p-plan').bottom && r('.p-counts').top > r('.p-running').bottom; })()`));
+  for (const width of [1288, 760, 400]) {
+    await size(width);
+    const wide = [];
+    for (const name of ['index', 'plan', 'now', 'items']) {
+      await go(`${url}${name}.html`);
+      if (await evaluate(`document.documentElement.scrollWidth > innerWidth`)) wide.push(name);
+    }
+    ok(`at ${width}: no page is wider than the window`, wide.length === 0);
+    if (width === 760) ok('items at 760: the filters share one row, and no header of the summary runs over the next', await evaluate(`(() => { const t = [...document.querySelectorAll('.filters .tools > *')].map((n) => n.getBoundingClientRect()); const h = [...document.querySelectorAll('.summary thead th')]; return t.every((b) => b.top === t[0].top) && h.every((th) => th.scrollWidth <= th.clientWidth); })()`));
+  }
+  await call('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
+  await go(cameFrom);
 
   // Tratando en pestañas: una parte cada vez, por la dirección; atrás funciona.
   const visibleParts = () => evaluate(`[...document.querySelectorAll('section[data-part]:not([hidden])')].map((s) => s.dataset.part).join()`);

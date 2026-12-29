@@ -219,6 +219,7 @@
     document.querySelectorAll('.menu .badge').forEach(function (s) { s.hidden = !missing.length; });
     document.querySelectorAll('[data-question]').forEach(function (li) { li.hidden = missing.indexOf(li.dataset.question) < 0; });
     document.querySelectorAll('[data-all-answered]').forEach(function (p) { p.hidden = missing.length > 0; });
+    document.querySelectorAll('[data-question-list]').forEach(function (ul) { ul.hidden = !missing.length; });
     // Sin nada que contestar, el inicio no manda a contestar: lleva a lo que está en marcha.
     document.querySelectorAll('[data-go-answer]').forEach(function (a) { a.hidden = !missing.length; });
     document.querySelectorAll('[data-go-running]').forEach(function (a) { a.hidden = missing.length > 0; });

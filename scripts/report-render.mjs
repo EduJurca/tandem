@@ -312,13 +312,13 @@ function homePage({ report, today }) {
 <header class="page-head"><h1>Inicio</h1><p class="lead">Cómo va el día, de un vistazo.</p></header>
 ${blocker(today)}
 <div class="home">
-<section class="panel"><h2>Esperan tu respuesta: <span data-unanswered>${waiting}</span></h2>
-<ul>${questions}</ul><p data-all-answered${waiting ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html#decide" data-go-answer${waiting ? '' : ' hidden'}>Contestar en Tratando →</a><a class="go" href="now.html#in-progress" data-go-running${waiting ? ' hidden' : ''}>Ver lo que está en marcha →</a></section>
-<section class="panel"><h2>${esc(today.plan.title)}: ${done} de ${steps.length} pasos hechos</h2>
+<section class="panel p-answers"><h2>Esperan tu respuesta: <span data-unanswered>${waiting}</span></h2>
+<ul data-question-list${waiting ? '' : ' hidden'}>${questions}</ul><p data-all-answered${waiting ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html#decide" data-go-answer${waiting ? '' : ' hidden'}>Contestar en Tratando →</a><a class="go" href="now.html#in-progress" data-go-running${waiting ? ' hidden' : ''}>Ver lo que está en marcha →</a></section>
+<section class="panel p-plan"><h2>${esc(today.plan.title)}: ${done} de ${steps.length} pasos hechos</h2>
 ${stepList ? `<ul>${stepList}</ul>` : '<p>Sin plan por ahora.</p>'}<a class="go" href="plan.html">Ver el plan →</a></section>
-<section class="panel"><h2>En marcha</h2><ul data-agents hidden></ul>${doing ? `<ul>${doing}</ul>` : '<p data-nothing-running>Nada ahora mismo.</p>'}
+<section class="panel p-running"><h2>En marcha</h2><ul data-agents hidden></ul>${doing ? `<ul>${doing}</ul>` : '<p data-nothing-running>Nada ahora mismo.</p>'}
 <a class="go" href="now.html#in-progress">Ver cómo va cada uno →</a></section>
-<section class="panel"><h2>${esc(report.title)}</h2>
+<section class="panel p-counts"><h2>${esc(report.title)}</h2>
 <p>${countsSentence(report)}</p>
 <a class="go" href="items.html">Ver las tarjetas →</a></section>
 </div>
