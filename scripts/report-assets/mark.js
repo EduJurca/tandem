@@ -8,6 +8,8 @@
 //   sel      selector de lo que se marca; el primero que se vea
 //   text     qué pasa ahí, en una frase: «Falta: …», «Cambia: …», «Sobra: …», «Ahora: …»
 //   missing  true si aún no existe: recuadro discontinuo en el hueco de debajo de `sel`
+//   inside   true para poner el texto dentro del recuadro, arriba a la derecha: cuando fuera
+//            taparía el título de lo siguiente o la ayuda de un campo
 //
 // Es sólo visual: no toca la aplicación y se va al recargar. Devuelve los `sel` que no ha encontrado.
 window.tandemMark = function (marks) {
@@ -39,8 +41,13 @@ window.tandemMark = function (marks) {
       maxWidth: '560px', padding: '4px 10px', borderRadius: '6px', background: RED, color: '#fff',
       font: '700 13px/1.35 system-ui, sans-serif', boxShadow: '0 2px 6px rgba(0,0,0,.25)'
     }, mark.text);
-    // Debajo del recuadro si cabe; si no, encima. Nunca fuera de la pantalla.
     var t = label.getBoundingClientRect(), below = box.y + box.height + 4;
+    if (mark.inside) {
+      label.style.left = Math.max(4, box.x + box.width - t.width - 6) + 'px';
+      label.style.top = Math.max(4, box.y + 6) + 'px';
+      return;
+    }
+    // Debajo del recuadro si cabe; si no, encima. Nunca fuera de la pantalla.
     label.style.left = Math.max(4, Math.min(box.x, window.innerWidth - t.width - 4)) + 'px';
     label.style.top = (below + t.height <= window.innerHeight ? below : Math.max(4, box.y - t.height - 4)) + 'px';
   });

@@ -384,9 +384,10 @@ function point(p, dir, items, answers) {
 }
 
 // La pregunta de una tarjeta, en «Tratando»: lo que pide, su fuente y su captura, y la misma pregunta
-// (mismo id: contestarla aquí o en su tarjeta es lo mismo).
+// (mismo id: contestarla aquí o en su tarjeta es lo mismo). Sólo mientras espera respuesta: ya
+// contestada, el guion de la página la quita de aquí (`data-from-item`) y se queda en su tarjeta.
 function itemPoint(item, dir) {
-  return `<article class="point" id="${esc(item.id)}"${item.clarification ? ` data-clarified="${esc(item.clarification.date)}"` : ''}>`
+  return `<article class="point" id="${esc(item.id)}" data-from-item${item.clarification ? ` data-clarified="${esc(item.clarification.date)}"` : ''}>`
     + `<header class="head"><span class="grp">${esc(item.group)}</span><span class="kind k-${item.kind}">${esc(KINDS[item.kind])}</span>`
     + (hasN(item.task.n) ? `<span class="n-src">nº ${esc(item.task.n)}</span>` : '')
     + '<span class="answered" hidden>Contestada</span>'
@@ -417,6 +418,7 @@ function nowPage({ dir, report, today, answers }) {
     ? `<ul class="plain-list">${[...today.decided].reverse().map((a) => `<li>${hasN(a.n) ? `<b>nº ${esc(a.n)}</b>` : ''}${esc(a.text)}`
       + (a.answer && answers[a.answer] ? `<span class="you-said">Dijiste, el ${shortWhen(answers[a.answer].date)}: ${esc(said(answers[a.answer]))}</span>` : '') + '</li>').join('')}</ul>`
     : '<p class="empty-state">Nada.</p>';
+  // El número de «Para decidir» es el de la barra: lo que espera respuesta (lo pone al día la página).
   const counts = { decide: today.points.length + itemQuestions(report).length, 'in-progress': today.in_progress.length, decided: today.decided.length, parked: today.parked.length, done: resolved.length };
   return `<main class="wrap">
 <header class="page-head">
@@ -426,9 +428,10 @@ function nowPage({ dir, report, today, answers }) {
 </header>
 ${blocker(today)}
 <nav class="tabs" aria-label="Partes de Tratando">${NOW_PARTS.map(([key, label]) => `<a href="#${key}" data-tab="${key}">${esc(key === 'done' ? today.done.title : label)} `
-    + `<span${key === 'in-progress' ? ` data-running-count data-lines="${today.in_progress.length}"` : ''}>${counts[key]}</span></a>`).join('')}</nav>
+    + `<span${key === 'in-progress' ? ` data-running-count data-lines="${today.in_progress.length}"` : key === 'decide' ? ' data-unanswered' : ''}>${counts[key]}</span></a>`).join('')}</nav>
 <section data-part="decide">
 ${[...today.points.map((p) => point(p, dir, items, answers)), ...itemQuestions(report).map((it) => itemPoint(it, dir))].join('\n') || '<p class="empty-state">Nada por decidir ahora.</p>'}
+${!today.points.length && itemQuestions(report).length ? '<p class="empty-state" data-nothing-to-decide hidden>Nada por decidir ahora.</p>' : ''}
 </section>
 <section data-part="in-progress" hidden><p class="sub">Decidido y haciéndose ahora. Los agentes que están trabajando salen y se quitan solos.</p>
 <ul class="plain-list agents" data-agents="boxes" hidden></ul>${today.in_progress.length ? lines(today.in_progress) : '<p class="empty-state" data-nothing-running>Nada ahora mismo.</p>'}</section>

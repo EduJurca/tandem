@@ -270,7 +270,7 @@
       if (!m && !text) { say(form, 'Marca una opción o escribe algo antes de guardar.', 'bad'); return; }
       say(form, 'Guardando…', '');
       request('POST', API, { id: id, option: m ? Number(m.value) : null, text: text }).then(function (d) {
-        saved[id] = d.answer; fill(form); countAnswers(); paint();
+        saved[id] = d.answer; answeredHere[id] = true; fill(form); countAnswers(); paint();
       }).catch(function (err) { say(form, err.message || 'No se ha podido guardar.', 'bad'); });
     });
     form.querySelector('.remove').addEventListener('click', function () {
@@ -279,13 +279,25 @@
       }).catch(function (err) { say(form, err.message || 'No se ha podido quitar.', 'bad'); });
     });
   });
+  // En «Tratando», la pregunta de una tarjeta sólo sale mientras espera respuesta (o vuelve por
+  // revisar). La que se contesta aquí mismo se queda a la vista hasta recargar: no desaparece al guardar.
+  var answeredHere = {};
+  function hideAnswered() {
+    var fromItems = [].slice.call(document.querySelectorAll('.point[data-from-item]'));
+    fromItems.forEach(function (box) {
+      var lost = box.querySelector('.q-lost');
+      box.hidden = box.classList.contains('is-answered') && !box.classList.contains('needs-review') && !(lost && !lost.hidden) && !answeredHere[box.id];
+    });
+    var none = document.querySelector('[data-nothing-to-decide]');
+    if (none) none.hidden = fromItems.some(function (box) { return !box.hidden; });
+  }
   // Lo guardado en otra pestaña se trae sin pisar lo que se está escribiendo aquí.
   function load(keepTouched) {
     var touched = keepTouched ? forms.filter(changed) : [];
     return request('GET', API).then(function (d) {
       saved = d.answers || {};
       forms.forEach(function (f) { if (touched.indexOf(f) < 0) fill(f); });
-      countAnswers(); paint();
+      hideAnswered(); countAnswers(); paint();
     });
   }
   countAnswers();

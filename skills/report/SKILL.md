@@ -106,7 +106,8 @@ with `browser_evaluate`:
 ```
 
 `sel` is a selector of what is marked (the first one visible); `missing: true` draws the dashed box
-in the gap below it. It returns the selectors it did not find. It is only visual and goes away on
+in the gap below it; `inside: true` puts the text inside the box, top right, for when outside it
+would cover the next title or a field's help. It returns the selectors it did not find. It is only visual and goes away on
 reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
 
 ## The four pages
@@ -115,7 +116,8 @@ reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
 - **Plan de hoy** (`plan.html`) and **Tratando** (`now.html`): from the optional `today.json` — what
   blocks the work, the plan's steps, the points to decide now (each one a question), what is in
   progress, decided or parked. The questions that go inside an item show there too, under "Para
-  decidir", and count on the index and on the bar: the person answers in either place. Tratando shows
+  decidir", while they wait for an answer, and count on the index and on the bar: the person answers
+  in either place. Once answered they stay on their card only. Tratando shows
   one part at a time, in tabs with their counts; link to
   one with `now.html#decide`, `#in-progress`, `#decided`, `#parked` or `#done`, or to a point with
   `now.html#<id>`.

@@ -197,6 +197,10 @@ try {
   await evaluate(`(() => { const f = document.querySelector('#fis-01 form.q'); f.querySelector('input[value="1"]').click(); f.requestSubmit(); })()`);
   await until(() => evaluate(`document.querySelector('#fis-01').classList.contains('is-answered')`), 'the card\'s question to be answered from Tratando');
   ok('now: the question of a card is answered here', JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8')).answers['fis-01'].option === 1 && await evaluate(`document.querySelector('.menu .badge').textContent`) === '1');
+  ok('now: answered here, it stays in sight until the page is loaded again', await evaluate(`!document.querySelector('#fis-01').hidden`));
+  await go(`${url}now.html`);
+  await until(() => evaluate(`document.querySelector('#fis-01').hidden`), 'the answered question of a card to leave Tratando');
+  ok('now: an answered question of a card is not listed, and the tab counts what waits', await evaluate(`!document.querySelector('#t-sufijo').hidden && document.querySelector('[data-tab="decide"] span').textContent === document.querySelector('.menu .badge').textContent`));
   await go(`${url}items.html`);
   ok('items: and its card shows it answered', await evaluate(`document.querySelector('#fis-01').classList.contains('is-answered') && document.querySelector('.progress [data-answered]').textContent === 'Contestadas 1 de 1'`));
   await evaluate(`(() => { const f = document.querySelector('#fis-01 form.q'); f.querySelector('.edit').click(); f.querySelector('.remove').click(); })()`);
@@ -227,6 +231,8 @@ try {
   ok('mark: a box and a text per mark, and what was not found comes back', lost.join() === '#no-such' && await evaluate(`document.querySelectorAll('[data-tandem-mark]').length`) === 4);
   ok('mark: solid for what exists, dashed for what is missing', await evaluate(`(() => { const m = [...document.querySelectorAll('[data-tandem-mark]')]; return m[0].style.borderStyle === 'solid' && m[2].style.borderStyle === 'dashed' && m[1].textContent === 'Cambia: el título'; })()`));
   ok('mark: the text stays on screen', await evaluate(`[...document.querySelectorAll('[data-tandem-mark]')].every((m) => { const r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })`));
+  await evaluate(`tandemMark([{ sel: '.panel', text: 'Ahora: dentro', inside: true }])`);
+  ok('mark: with inside, the text goes inside the box, top right', await evaluate(`(() => { const [box, label] = [...document.querySelectorAll('[data-tandem-mark]')].map((m) => m.getBoundingClientRect()); return label.top >= box.top && label.bottom <= box.bottom && label.right <= box.right && label.left > box.left + box.width / 2; })()`));
   await evaluate(`tandemMark([])`);
   ok('mark: an empty list removes them', await evaluate(`document.querySelectorAll('[data-tandem-mark]').length`) === 0);
 
