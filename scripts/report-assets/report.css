@@ -217,9 +217,9 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 .n-src{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
 .plain-list{margin:0 0 6px;padding:0;list-style:none;display:grid;gap:6px}
 [data-agents] b{font-weight:600;margin-right:6px}
-.agents li{border-left:4px solid var(--decide-fg)}
-.agents b{display:block;font-family:inherit;color:var(--ink);font-weight:700;margin:0}
-.agents span{color:var(--muted);font-size:.86rem;font-variant-numeric:tabular-nums}
+.plain-list.agents li{border-left:4px solid var(--decide-fg)}
+.plain-list.agents b{display:block;font-family:inherit;color:var(--ink);font-weight:700;margin:0}
+.plain-list.agents span{color:var(--muted);font-size:.86rem;font-variant-numeric:tabular-nums}
 /* «Tratando» en pestañas. */
 .tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line);margin:10px 0 16px}
 .tabs a{padding:8px 14px;font-weight:600;font-size:.95rem;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px;border-radius:6px 6px 0 0}

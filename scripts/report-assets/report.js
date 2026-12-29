@@ -203,7 +203,7 @@
   }
   function countAnswers() {
     var n = forms.filter(function (f) { return saved[f.dataset.id]; }).length, total = forms.length;
-    document.querySelectorAll('[data-answered]').forEach(function (s) { s.textContent = 'Contestadas ' + n + ' de ' + total; });
+    document.querySelectorAll('[data-answered]').forEach(function (s) { s.textContent = total ? 'Contestadas ' + n + ' de ' + total : 'Sin preguntas'; });
     var bar = document.getElementById('bar'); if (bar) bar.style.width = (total ? 100 * n / total : 0) + '%';
     setCount('unanswered', total - n); setCount('answered', n);
     setCount('review', document.querySelectorAll('.card.needs-review').length);
