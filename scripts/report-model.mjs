@@ -14,6 +14,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { dataDir } from './paths.mjs';
+import { localIso } from './report-messages.mjs';
 
 // kind = qué concluyó la verificación contra el código (o que no la hubo).
 export const KINDS = {
@@ -129,12 +130,21 @@ function checkQuestion(q, where, dir, issues, { contextKey = true } = {}) {
   if (q.image !== undefined) checkImage(dir, q.image, `${where}.image`, issues);
 }
 
+// Una hora puesta a ojo puede no haber llegado: la página diría «Te contesto · 12:33» a las 12:28, y una
+// aclaración así haría volver la pregunta aunque ya se hubiera contestado después.
+function checkNotFuture(date, where, issues) {
+  if (isStr(date) && LOCAL_ISO_RE.test(date) && date > issues.now.slice(0, date.length)) {
+    issues.warn(where, `date ${date} has not come yet (it is ${issues.now.slice(0, 16)}): take it from the clock, not by hand`);
+  }
+}
+
 function checkClarification(c, where, issues) {
   if (!isObj(c)) { issues.err(where, 'must be an object with date and text'); return; }
   unknownKeys(c, ['date', 'text'], where, issues);
   if (!isStr(c.date) || !LOCAL_ISO_RE.test(c.date) || Number.isNaN(new Date(c.date).getTime())) {
     issues.err(where, 'date must be local time as YYYY-MM-DDTHH:MM');
   }
+  checkNotFuture(c.date, where, issues);
   if (!isStrList(c.text) || !c.text.length) issues.err(where, 'text: one or more paragraphs');
 }
 
@@ -279,6 +289,7 @@ function checkThread(thread, id, w, issues, answers) {
     // Sin la respuesta guardada (se quitó): la vuelta se pinta sin la cita. No para el reporte.
     else if (!isObj(answers[round.answer])) issues.warn(tw, `there is no saved answer for "${round.answer}": shown without what was said`);
     if (round.date !== undefined && (!isStr(round.date) || !LOCAL_ISO_RE.test(round.date))) issues.err(tw, 'date must be local time as YYYY-MM-DDTHH:MM');
+    checkNotFuture(round.date, tw, issues);
   });
 }
 
@@ -371,8 +382,9 @@ export function projectsOf(report) {
 }
 
 // Pura: las mismas reglas sobre objetos ya en memoria (dir sólo sirve para buscar las imágenes).
-export function validate(report, today, dir, answers = {}) {
+export function validate(report, today, dir, answers = {}, now = localIso()) {
   const issues = new Issues();
+  issues.now = now;
   validateReport(report, dir, issues);
   if (today !== null && today !== undefined) validateToday(today, report, dir, issues, answers);
   return { errors: issues.errors, warnings: issues.warnings };

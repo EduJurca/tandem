@@ -240,7 +240,9 @@ question would show as already answered):
 ```
 
 Each round names the question they answered (`answer`; what they said is read from the saved answers,
-it is not copied) and what you reply. The page shows their answer and, under it, your reply marked
+it is not copied) and what you reply. Take `date` from the clock in the same command that writes it
+(`date +%Y-%m-%dT%H:%M`), here and in a `clarification`, never by hand: the person sees the time, and `check`
+warns when it has not come yet. The page shows their answer and, under it, your reply marked
 "Nuevo"; earlier rounds are folded. The point is tagged "Te he contestado" until they answer the new
 question. In `decided`, `"answer": "<id>"` adds what they said and when. If a quoted answer is
 removed later, the page shows the round without it and `check` warns.
