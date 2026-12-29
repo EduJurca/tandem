@@ -237,20 +237,23 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 /* Inicio, plan y lo que se trata hoy. */
 .blocker{background:var(--partial-bg);border:1px solid var(--partial-fg);color:var(--partial-fg);border-radius:10px;padding:12px 16px;margin:12px 0}
 .blocker b{display:block}
-/* Inicio. Arriba, a todo el ancho, lo que espera respuesta (una línea si no espera nada). Debajo,
+/* Inicio. Arriba, lo que toca a la persona: contestar y revisar (una línea si no hay nada). Debajo,
    el plan, lo que está en marcha y las cuentas: tres en fila, igual de altas y con su enlace abajo,
    para que no queden huecos. Más estrecho, el plan a la izquierda y las otras dos apiladas; en un
    móvil, una debajo de otra. */
 .home{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0 32px;align-items:stretch}
 .panel{background:var(--box);border:1px solid var(--line);border-radius:10px;padding:14px 18px;display:flex;flex-direction:column;min-width:0}
 .panel .go{margin-top:auto;padding-top:6px;align-self:flex-start}
-.p-line{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 18px}
+/* La franja de arriba, a medias: lo que espera respuesta y lo que hay por revisar. */
+.halves{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.p-line{align-content:center;flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 18px}
 /* En la línea de arriba todo comparte renglón, y el enlace va a la derecha (en las cajas va abajo,
    a la izquierda). */
 .panel.p-line h2,.panel.p-line p{margin:0}.panel.p-line .go{margin:0 0 0 auto;padding-top:0;align-self:center}
 .panel.p-answers ul{order:1;flex:1 0 100%;columns:2 340px;column-gap:32px;margin:6px 0 4px}
 .p-answers li{break-inside:avoid}
 @media (max-width:1100px){.home{grid-template-columns:repeat(2,minmax(0,1fr))}.p-plan{grid-row:span 2}}
+@media (max-width:900px){.halves{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:700px){.home{grid-template-columns:minmax(0,1fr)}.p-plan{grid-row:auto}}
 .panel h2{font-size:1.1rem;margin:0 0 6px;padding:0}.panel ul{margin:6px 0 10px;padding-left:18px;font-size:.94rem}.panel li{margin:3px 0}
 .panel .go{color:var(--button);font-weight:600;font-size:.92rem}.panel p{margin:4px 0;font-size:.94rem}

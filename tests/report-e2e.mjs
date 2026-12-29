@@ -234,13 +234,13 @@ await testInBrowser('report e2e', async ({ ok, url, dir, report, reportFile, tod
   const size = (width) => call('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
   await size(1288);
   await go(`${url}index.html`);
-  ok('index at 1288: what waits on top across the width, the other three in one row, equally tall', await evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const a = r('.p-answers'), p = r('.p-plan'), g = r('.p-running'), c = r('.p-counts'), home = r('.home'); return Math.abs(a.width - home.width) < 1 && p.top === g.top && g.top === c.top && p.height === g.height && g.height === c.height && a.bottom < p.top && Math.abs(c.right - home.right) < 1; })()`));
+  ok('index at 1288: on top two halves, to answer and to review, equally tall; under them the other three in one row', await evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const a = r('.p-answers'), v = r('.p-review'), p = r('.p-plan'), g = r('.p-running'), c = r('.p-counts'), home = r('.home'); return a.top === v.top && a.height === v.height && Math.abs(a.width - v.width) < 1 && a.left === home.left && Math.abs(v.right - home.right) < 1 && a.bottom < p.top && p.top === g.top && g.top === c.top && p.height === g.height && g.height === c.height && Math.abs(c.right - home.right) < 1; })()`));
   ok('index: on the top line the link shares the line of the title, at the right', await evaluate(`(() => { const box = document.querySelector('.p-answers'), b = box.getBoundingClientRect(), h = box.querySelector('h2').getBoundingClientRect(), a = [...box.querySelectorAll('a.go')].find((n) => !n.hidden).getBoundingClientRect(), mid = (a.top + a.bottom) / 2; return mid > h.top && mid < h.bottom && b.right - a.right < 24 && a.left > b.left + b.width / 2; })()`));
   ok('index: the link of each panel sits at its bottom', await evaluate(`[...document.querySelectorAll('.p-plan>.go, .p-running>.go, .p-counts>.go')].every((a) => Math.abs(a.getBoundingClientRect().bottom - document.querySelector('.p-plan .go').getBoundingClientRect().bottom) < 1)`));
   await size(900);
   ok('index at 900: the plan on the left, the other two stacked on its right', await evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const p = r('.p-plan'), g = r('.p-running'), c = r('.p-counts'); return g.left > p.right && c.left === g.left && c.top > g.bottom && Math.abs(c.bottom - p.bottom) < 1; })()`));
   await size(400);
-  ok('index at 400: one under the other', await evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return r('.p-running').top > r('.p-plan').bottom && r('.p-counts').top > r('.p-running').bottom; })()`));
+  ok('index at 400: one under the other', await evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return r('.p-review').top > r('.p-answers').bottom && r('.p-running').top > r('.p-plan').bottom && r('.p-counts').top > r('.p-running').bottom; })()`));
   for (const width of [1288, 760, 400]) {
     await size(width);
     const wide = [];

@@ -225,7 +225,7 @@ process.stdout.write('[report render]\n');
   writeFileSync(join(dir, 'today.json'), JSON.stringify({ ...talk, review: [{ item: 'fac-02', where: 'Sin <subir>' }] }));
   const waiting = renderSite(loadReport(dir));
   ok('finished work goes in «Por revisar», folded, with what was done and its two answers', /<section data-part="review" hidden>[\s\S]*<article class="to-review folded" id="rev-fac-02">[\s\S]*Sin &lt;subir&gt;[\s\S]*Qué se ha hecho[\s\S]*data-option="1">Está bien<[\s\S]*data-option="2">Hay que cambiar algo</.test(waiting['now.html']));
-  ok('and not in «Hecho»; the index says how many wait, and they are not questions', !/<section data-part="done" hidden>[\s\S]*#r_fac-02/.test(waiting['now.html']) && waiting['index.html'].includes('Hecho, por revisar: <span data-reviews="rev-fac-02">1</span>') && !waiting['index.html'].match(/data-questions="([^"]*)"/)[1].includes('rev-'));
+  ok('and not in «Hecho»; the index says how many wait, and they are not questions', !/<section data-part="done" hidden>[\s\S]*#r_fac-02/.test(waiting['now.html']) && waiting['index.html'].includes('Por revisar: <span data-reviews="rev-fac-02">1</span>') && /data-nothing-left>Nada por revisar\.<\/p>/.test(pages['index.html']) && !waiting['index.html'].match(/data-questions="([^"]*)"/)[1].includes('rev-'));
   writeFileSync(join(dir, 'today.json'), JSON.stringify(talk));
   const threaded = renderSite(loadReport(dir));
   ok('a task in progress leads to what was asked', threaded['now.html'].includes('Una <a class="asks" href="items.html#fac-01">Ver qué piden</a></li>'));

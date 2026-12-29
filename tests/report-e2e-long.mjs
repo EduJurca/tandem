@@ -63,7 +63,7 @@ await testInBrowser('report e2e, long', async ({ ok, url, dir, todayFile, evalua
   writeFileSync(todayFile, JSON.stringify({ review, in_progress: [lineOf(1)] }));
   await until(async () => { await sleep(200); return readFileSync(join(dir, 'site', 'now.html'), 'utf8').includes('id="rev-res-13"'); }, 'the work to review to be written', 10000);
   await go(`${url}index.html`);
-  ok('review: the index says how many wait, and the bar does not count them as questions', await evaluate(`(() => { const p = document.querySelector('[data-review-panel]'); return !p.hidden && p.querySelector('h2').textContent === 'Hecho, por revisar: 13' && document.querySelector('.menu [data-unanswered]').hidden; })()`));
+  ok('review: the index says how many wait, and the bar does not count them as questions', await evaluate(`(() => { const p = document.querySelector('[data-review-panel]'); return !p.querySelector('.go').hidden && p.querySelector('[data-nothing-left]').hidden && p.querySelector('h2').textContent === 'Por revisar: 13' && document.querySelector('.menu [data-unanswered]').hidden; })()`));
   await go(`${url}now.html`);
   const answersNow = () => JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8')).answers;
   const reviewCount = () => evaluate(`document.querySelector('[data-tab="review"] span').textContent`);
