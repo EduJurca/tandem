@@ -226,10 +226,10 @@ function itemsPage({ dir, report }) {
   const partly = resolved.filter((it) => it.resolved.remaining).length;
   const withQuestion = pending.filter((it) => it.question).length;
   const byStatus = countBy(pending, (it) => it.status);
-  // Los números de Grupo y Tipo cuentan lo que esos filtros enseñan: las pendientes y los resueltos.
-  // El de Estado, sólo las pendientes: con un estado elegido los resueltos no salen.
+  // Cada número cuenta lo que su filtro enseña. Grupo: las pendientes y los resueltos. Tipo y Estado,
+  // sólo las pendientes: un resuelto conserva el tipo que tenía, pero ya no le falta nada.
   const byGroup = countBy(items, (it) => it.group);
-  const byKind = countBy(items, (it) => it.kind);
+  const byKind = countBy(pending, (it) => it.kind);
   const changes = pending.filter((it) => it.kind !== 'decide');
   const decide = pending.filter((it) => it.kind === 'decide');
   const inGroups = (list) => groups.map((g) => groupSection(g, list.filter((it) => it.group === g), dir)).join('');
@@ -274,7 +274,6 @@ ${summaryTable(report)}
 <div class="row line"><p id="count" aria-live="polite"></p><span class="active" id="active"></span><button type="button" id="clear" hidden>Quitar filtros</button><span class="folds"><button type="button" id="fold-all">Plegar todas</button><button type="button" id="unfold-all">Desplegar todas</button></span></div>
 </div></nav>
 <main class="wrap">
-${resolvedSection}
 <section id="changes" class="sec">
 ${sectionHead('Lo que hay que cambiar', '«Falta»: no está en el código. «A medias»: está una parte. «Se da por hecho»: la fuente dice que está y no lo está del todo. «Sin verificar»: no se ha podido leer el código.')}
 ${inGroups(changes)}
@@ -283,6 +282,7 @@ ${inGroups(changes)}
 ${sectionHead('Hay que decidir', 'Lo que espera una respuesta antes de poder hacerse. Cada una lleva su pregunta para contestar aquí mismo, o lo que ya se decidió.')}
 ${inGroups(decide)}
 </section>
+${resolvedSection}
 <footer class="page-foot">
 <p>${items.length} ${items.length === 1 ? 'punto' : 'puntos'}: ${pending.length} ${pending.length === 1 ? 'pendiente' : 'pendientes'} y ${resolved.length} ${resolved.length === 1 ? 'resuelto' : 'resueltos'} (${partly} en parte) · ${withShot} con captura de hoy.</p>
 </footer>

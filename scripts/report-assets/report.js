@@ -83,30 +83,65 @@
       var ok = VIEWS[state.view](c) && (!state.status || c.dataset.status === state.status) && passCommon(c);
       c.hidden = !ok; if (ok) visible++;
     });
-    // Las cajas de resueltos salen con todo a la vista o en su propia vista, y sin filtro de estado.
+    // Las cajas de resueltos salen con todo a la vista o en su propia vista, y sin tipo ni estado
+    // elegidos: esos dos hablan de lo que queda por hacer.
     resolved.forEach(function (r) {
-      var ok = (state.view === 'all' || state.view === 'resolved') && !state.status && passCommon(r);
+      var ok = (state.view === 'all' || state.view === 'resolved') && !state.status && !state.kind && passCommon(r);
       r.hidden = !ok; if (ok) resVisible++;
     });
+    // Al cambiar los filtros, cada apartado vuelve a enseñar sólo los primeros.
+    var now = JSON.stringify(state);
+    if (now !== painted) { painted = now; opened10 = {}; }
+    document.querySelectorAll('main > section').forEach(trim);
     document.querySelectorAll('.group').forEach(function (g) {
       var n = g.querySelectorAll('.card:not([hidden])').length;
       g.hidden = n === 0; var s = g.querySelector('[data-n]'); if (s) s.textContent = '· ' + n;
       // Con un grupo elegido, su subtítulo sobra: ya lo dice el filtro.
       g.querySelector('h3').hidden = !!state.group;
+      // Con todas sus tarjetas detrás del botón, el rótulo del grupo también espera.
+      g.toggleAttribute('data-over', n > 0 && !g.querySelector('.card:not([hidden]):not([data-over])'));
     });
     document.querySelectorAll('main > section').forEach(function (s) {
       var n = s.querySelectorAll('.card:not([hidden]),.resolved:not([hidden])').length, count = s.querySelector('[data-sec-n]');
       s.hidden = n === 0; if (count) count.textContent = '· ' + n;
     });
-    var text = visible === cards.length ? 'Se ven las ' + visible + ' pendientes' : 'Se ven ' + visible + ' de ' + cards.length + ' pendientes';
-    // Los resueltos sólo se nombran cuando alguno está a la vista.
-    if (resVisible && resolved.length === 1) text += ' y el resuelto';
-    else if (resVisible) text += resVisible === resolved.length ? ' y los ' + resVisible + ' resueltos' : ' y ' + resVisible + ' de ' + resolved.length + ' resueltos';
+    // Cuántas hay, no cuántas se ven: las que pasan de diez esperan detrás de su botón. Los resueltos
+    // sólo se nombran cuando alguno pasa los filtros.
+    function tally(n, total, one, many) { return (n === total ? n : n + ' de ' + total) + ' ' + (total === 1 ? one : many); }
+    var text = [visible || !resVisible ? tally(visible, cards.length, 'pendiente', 'pendientes') : '',
+      resVisible ? tally(resVisible, resolved.length, 'resuelto', 'resueltos') : ''].filter(Boolean).join(' y ');
     document.getElementById('count').textContent = text + '.';
     showActive();
   }
+  // Diez por apartado: el resto, detrás de un botón. Si sobran una o dos se enseñan, que el botón
+  // ocuparía lo mismo.
+  var LIMIT = 10, opened10 = {}, painted = '';
+  function trim(section) {
+    var list = section.querySelectorAll('.card:not([hidden]),.resolved:not([hidden])'), extra = list.length - LIMIT, more = section.querySelector('.more');
+    var cut = extra > 2 && !opened10[section.id];
+    list.forEach(function (el, i) { el.toggleAttribute('data-over', cut && i >= LIMIT); });
+    if (!more) {
+      more = document.createElement('button'); more.type = 'button'; more.className = 'more';
+      more.addEventListener('click', function () {
+        opened10[section.id] = !opened10[section.id]; paint();
+        if (!opened10[section.id]) section.scrollIntoView({ block: 'start' });
+      });
+      section.appendChild(more);
+    }
+    more.hidden = extra <= 2;
+    more.setAttribute('aria-expanded', cut ? 'false' : 'true');
+    more.textContent = cut ? 'Ver ' + extra + ' más' : section.id === 'resolved' ? 'Ver sólo los 10 primeros' : 'Ver sólo las 10 primeras';
+  }
+  // Una caja que espera detrás del botón de su apartado: se abre el apartado.
+  function uncover(el) {
+    if (!el.closest('[data-over]')) return false;
+    opened10[el.closest('main > section').id] = true; paint();
+    return true;
+  }
   function setView(view) {
     state.view = view;
+    // En «Resueltos» no hay tipo ni estado que valgan.
+    if (view === 'resolved') ['kind', 'status'].forEach(function (name) { state[name] = ''; nav.querySelector('select[data-filter="' + name + '"]').value = ''; });
     nav.querySelectorAll('[data-view]').forEach(function (b) {
       b.setAttribute('aria-pressed', b.dataset.view === view ? 'true' : 'false');
       if (b.dataset.view === view) b.hidden = false;
@@ -116,7 +151,7 @@
   function setFilter(name, value) {
     state[name] = value;
     if (name === 'text') { if (!value) search.value = ''; } else nav.querySelector('select[data-filter="' + name + '"]').value = value;
-    paint();
+    if (value && state.view === 'resolved' && (name === 'kind' || name === 'status')) setView('all'); else paint();
   }
   function clearFilters() {
     ['group', 'kind', 'status', 'text'].forEach(function (name) { state[name] = ''; });
@@ -158,42 +193,47 @@
       var a = ev.target.closest('a[href^="#"]'); if (!a) return;
       var target = document.getElementById(a.getAttribute('href').slice(1));
       if (target && target.closest('[hidden]')) clearFilters();
+      if (target) uncover(target);
     });
     document.getElementById('go-unanswered').addEventListener('click', function () {
       clearFilters(); setView('unanswered');
       var first = document.querySelector('.card[data-q]:not([hidden])');
-      if (first) { foldCard(first, false); saveFolded(); first.scrollIntoView({ block: 'start' }); }
+      if (first) { foldCard(first, false); first.scrollIntoView({ block: 'start' }); }
     });
     paint();
   }
 
-  // ----- Tarjetas y resueltos plegables: plegado, una línea con lo que lo identifica. Se recuerda por reporte.
+  // ----- Tarjetas y resueltos plegables: plegado, una línea con lo que lo identifica. Con más de diez,
+  // salen plegados. Se recuerda por reporte sólo lo que se ha plegado o desplegado a mano.
   var foldables = [].slice.call(document.querySelectorAll('.card, .resolved'));
-  var foldKey = 'report-folded:' + document.title, folded = {};
-  try { (JSON.parse(localStorage.getItem(foldKey)) || []).forEach(function (id) { folded[id] = true; }); } catch (_) { /* nada guardado */ }
+  var foldKey = 'report-folds:' + document.title, byHand = {}, foldAtFirst = foldables.length > LIMIT;
+  try { byHand = JSON.parse(localStorage.getItem(foldKey)) || {}; } catch (_) { /* nada guardado */ }
   function foldCard(card, yes) {
     card.classList.toggle('folded', yes);
     card.querySelector('.fold').setAttribute('aria-expanded', yes ? 'false' : 'true');
-    if (yes) folded[card.id] = true; else delete folded[card.id];
   }
-  function saveFolded() {
-    try { localStorage.setItem(foldKey, JSON.stringify(Object.keys(folded))); } catch (_) { /* sin almacenamiento: no se recuerda */ }
+  function foldByHand(list, yes) {
+    list.forEach(function (card) { foldCard(card, yes); byHand[card.id] = yes; });
+    try { localStorage.setItem(foldKey, JSON.stringify(byHand)); } catch (_) { /* sin almacenamiento: no se recuerda */ }
   }
-  // Llegar a una tarjeta por su enlace la despliega.
+  // Llegar a una tarjeta por su enlace la despliega, y abre su apartado si esperaba detrás del botón.
   function reveal() {
     var target = location.hash ? document.getElementById(location.hash.slice(1)) : null;
-    if (target && target.classList.contains('folded') && foldables.indexOf(target) >= 0) { foldCard(target, false); saveFolded(); }
+    if (!target || foldables.indexOf(target) < 0) return;
+    var moved = uncover(target);
+    if (target.classList.contains('folded')) { foldCard(target, false); moved = true; }
+    if (moved) target.scrollIntoView({ block: 'start' });
   }
   foldables.forEach(function (card) {
-    if (folded[card.id]) foldCard(card, true);
+    if (card.id in byHand ? byHand[card.id] : foldAtFirst) foldCard(card, true);
     card.querySelector('.top').addEventListener('click', function (ev) {
       if (ev.target.closest('a')) return;
-      foldCard(card, !card.classList.contains('folded')); saveFolded();
+      foldByHand([card], !card.classList.contains('folded'));
     });
   });
   if (nav) {
-    document.getElementById('fold-all').addEventListener('click', function () { foldables.forEach(function (c) { foldCard(c, true); }); saveFolded(); });
-    document.getElementById('unfold-all').addEventListener('click', function () { foldables.forEach(function (c) { foldCard(c, false); }); saveFolded(); });
+    document.getElementById('fold-all').addEventListener('click', function () { foldByHand(foldables, true); });
+    document.getElementById('unfold-all').addEventListener('click', function () { foldByHand(foldables, false); });
     window.addEventListener('hashchange', reveal);
     reveal();
   }
@@ -549,6 +589,23 @@
     if (target) target.scrollIntoView({ block: 'start' });
   }
   if (tabs.length) { window.addEventListener('hashchange', function () { showPart(); }); showPart(); }
+
+  // Las listas de «Tareas» que van creciendo, también de diez en diez. Lo que está en marcha, lo que hay
+  // que decidir y lo contestado sin recoger salen enteros.
+  function shorten(rows, section) {
+    var extra = rows.length - LIMIT, open = false; if (extra <= 2) return;
+    var more = el('button', 'more'); more.type = 'button';
+    function draw() {
+      rows.forEach(function (row, i) { row.toggleAttribute('data-over', !open && i >= LIMIT); });
+      more.setAttribute('aria-expanded', open ? 'true' : 'false');
+      more.textContent = open ? 'Ver sólo los 10 primeros' : 'Ver ' + extra + ' más';
+    }
+    more.addEventListener('click', function () { open = !open; draw(); if (!open) section.scrollIntoView({ block: 'start' }); });
+    section.appendChild(more); draw();
+  }
+  document.querySelectorAll('section[data-part="decided"],section[data-part="parked"],section[data-part="done"]').forEach(function (section) {
+    shorten(section.querySelectorAll('.plain-list:not(.waiting-session)>li,.done-table tbody tr'), section);
+  });
 
   function look() {
     if (document.hidden) return;

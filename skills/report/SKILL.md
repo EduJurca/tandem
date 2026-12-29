@@ -127,7 +127,8 @@ reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
   one part at a time, in tabs with their counts; link to
   one with `now.html#decide`, `#in-progress`, `#decided`, `#parked` or `#done`, or to a point with
   `now.html#<id>`.
-- **Pendientes** (`items.html`): every item as a card, the resolved ones on top. A bar of views (to
+- **Pendientes** (`items.html`): every item as a card, the resolved ones last, ten per section and the
+  rest behind a button (with more than ten in all, they come folded). A bar of views (to
   answer, open, without a capture, unchecked, resolved), filters by group, kind and status, a search box.
 
 ## Notes to the agents

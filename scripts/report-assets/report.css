@@ -95,6 +95,12 @@ main>section.sec{margin-top:40px;scroll-margin-top:calc(var(--nav-h,110px) + 8px
 .grp-head .n{letter-spacing:0}
 .card.is-answered:not(.needs-review) .k-decide{display:none}
 
+/* Lo que pasa de diez en un apartado espera detrás de su botón. */
+[data-over]{display:none!important}
+.more{display:block;margin:14px auto 0;height:34px;padding:0 18px;font:inherit;font-size:.88rem;font-weight:600;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);cursor:pointer}
+.more:hover{background:var(--box)}
+.more:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+
 /* Tarjeta de un punto. */
 .grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .card{background:var(--box);border:1px solid var(--line);border-radius:10px;padding:12px 16px;min-width:0;font-size:.94rem;scroll-margin-top:calc(var(--nav-h,110px) + 84px)}
@@ -268,6 +274,7 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 .plain-list.agents b{display:block;font-family:inherit;color:var(--ink);font-weight:700;margin:0}
 .plain-list.agents span{color:var(--muted);font-size:.86rem;font-variant-numeric:tabular-nums}
 /* «Tareas» en pestañas. */
+section[data-part]{scroll-margin-top:calc(var(--menu-h) + 12px)}
 .tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line);margin:10px 0 16px}
 .tabs a{padding:8px 14px;font-weight:600;font-size:.95rem;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px;border-radius:6px 6px 0 0}
 .tabs a:hover{background:rgba(0,0,0,.04)}

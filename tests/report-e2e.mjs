@@ -402,6 +402,55 @@ try {
   await until(() => evaluate(`document.querySelector('h1').textContent === 'Pendientes con otro título'`), 'the page to reload with the new title', 10000);
   ok('items: the page reloads by itself when the data changes', true);
 
+  // Un reporte largo: diez por apartado y el resto detrás de un botón; plegadas de entrada.
+  const full = { ...report, title: 'Reporte largo', groups: ['Uno', 'Dos'], items: [] };
+  const many = (prefix, n, extra) => { for (let i = 1; i <= n; i++) full.items.push({ id: `${prefix}-${String(i).padStart(2, '0')}`, group: i <= 10 ? 'Uno' : 'Dos', title: `Punto ${prefix} ${i}`, kind: 'missing', task: { asks: 'a', change: 'b' }, check: { files: ['x.js'], found: 'c' }, ...extra }); };
+  many('pte', 23, {}); many('dec', 12, { kind: 'decide', check: undefined, note: 'n' });
+  many('res', 14, { resolved: { date: '02/01/2027', done: 'd', checked: 'e', captures: [] } });
+  // (sin lo de hoy, que nombra tarjetas del ejemplo)
+  const keptToday = readFileSync(todayFile, 'utf8');
+  rmSync(todayFile);
+  writeFileSync(reportFile, JSON.stringify(full, null, 2));
+  await until(() => evaluate(`document.querySelector('h1').textContent === 'Reporte largo'`), 'the long report to load', 10000);
+  const inSight = (sec) => evaluate(`[...document.querySelectorAll('#${sec} .card, #${sec} .resolved')].filter((c) => c.offsetHeight > 0).length`);
+  const moreText = (sec) => evaluate(`(() => { const b = document.querySelector('#${sec} .more'); return b.hidden ? '' : b.textContent; })()`);
+  const choose = (name, value) => evaluate(`(() => { const s = document.querySelector('select[data-filter="${name}"]'); s.value = '${value}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  ok('long: ten per section and a button with the rest; one or two over are shown', await inSight('changes') === 10 && await moreText('changes') === 'Ver 13 más' && await inSight('decide') === 12 && await moreText('decide') === '' && await inSight('resolved') === 10 && await moreText('resolved') === 'Ver 4 más');
+  ok('long: the section and the bar say how many there are, not how many are in sight', await evaluate(`document.querySelector('#changes [data-sec-n]').textContent`) === '· 23' && await evaluate(`document.querySelector('#count').textContent`) === '35 pendientes y 14 resueltos.');
+  ok('long: a group with all its cards behind the button waits with them', await evaluate(`[...document.querySelectorAll('#changes .group')].map((g) => g.offsetHeight > 0).join()`) === 'true,false');
+  ok('long: they come folded', await evaluate(`[...document.querySelectorAll('.card, .resolved')].every((c) => c.classList.contains('folded'))`));
+  await evaluate(`document.querySelector('#changes .more').click()`);
+  ok('long: the button shows the rest, and offers to go back', await inSight('changes') === 23 && await moreText('changes') === 'Ver sólo las 10 primeras');
+  await choose('kind', 'missing');
+  ok('long: a kind leaves the resolved ones out, its number says the same, and the filter starts again from ten', await inSight('resolved') === 0 && await inSight('changes') === 10
+    && await evaluate(`document.querySelector('select[data-filter="kind"] option[value="missing"]').textContent`) === 'Falta (23)' && await evaluate(`document.querySelector('#count').textContent`) === '23 de 35 pendientes.');
+  await evaluate(`document.querySelector('[data-view="resolved"]').click()`);
+  ok('long: «Resueltos» drops the kind, which means nothing there', await evaluate(`document.querySelector('select[data-filter="kind"]').value`) === '' && await inSight('resolved') === 10 && await inSight('changes') === 0 && await evaluate(`document.querySelector('#count').textContent`) === '14 resueltos.');
+  await choose('kind', 'missing');
+  ok('long: choosing a kind from «Resueltos» goes back to everything', await evaluate(`document.querySelector('[data-view="all"]').getAttribute('aria-pressed')`) === 'true' && await inSight('changes') === 10);
+  await evaluate(`document.querySelector('#clear').click(); location.hash = '#pte-23'`);
+  await until(() => evaluate(`document.querySelector('#pte-23').offsetHeight > 50`), 'a link to a card behind the button to show it');
+  ok('long: a link to a card behind the button opens its section and unfolds the card', await inSight('changes') === 23 && await evaluate(`(() => { const r = document.querySelector('#pte-23').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; })()`));
+  await evaluate(`document.querySelector('#pte-02 .top').click()`);
+  await go(`${url}items.html`);
+  ok('long: only what was unfolded by hand is remembered, not what a link opened', await evaluate(`!document.querySelector('#pte-02').classList.contains('folded') && document.querySelector('#pte-23').classList.contains('folded') && document.querySelector('#pte-01').classList.contains('folded')`));
+  // En «Tareas», lo mismo en las listas que crecen; una lista corta sale entera y sin botón.
+  const lineOf = (n) => ({ n, text: `Línea ${n}` });
+  writeFileSync(todayFile, JSON.stringify({ decided: Array.from({ length: 16 }, (_, i) => lineOf(i + 1)), parked: Array.from({ length: 12 }, (_, i) => lineOf(i + 1)), in_progress: Array.from({ length: 14 }, (_, i) => lineOf(i + 1)) }));
+  await until(async () => { await sleep(200); return readFileSync(join(dir, 'site', 'now.html'), 'utf8').includes('Línea 16'); }, 'the long lists to be written', 10000);
+  const rowsOf = async (part, rows) => {
+    await go(`${url}now.html?${part}#${part}`);
+    return evaluate(`(() => { const s = document.querySelector('section[data-part="${part}"]'), b = s.querySelector('.more'); return [...s.querySelectorAll('${rows}')].filter((r) => r.offsetHeight > 0).length + '|' + (b ? b.textContent : ''); })()`);
+  };
+  ok('long: «Decidido» shows ten and a button', await rowsOf('decided', 'li') === '10|Ver 6 más');
+  await evaluate(`document.querySelector('section[data-part="decided"] .more').click()`);
+  ok('long: the button shows them all, and goes back', await evaluate(`[...document.querySelectorAll('section[data-part="decided"] li')].every((r) => r.hidden || r.offsetHeight > 0) && document.querySelector('section[data-part="decided"] .more').textContent === 'Ver sólo los 10 primeros'`));
+  ok('long: «Hecho» too; two over, or what is in progress, come whole', await rowsOf('done', 'tbody tr') === '10|Ver 4 más' && await rowsOf('parked', 'li') === '12|' && await rowsOf('in-progress', 'li[data-line]') === '14|');
+  await go(`${url}items.html`);
+  writeFileSync(reportFile, JSON.stringify(report, null, 2));
+  writeFileSync(todayFile, keptToday);
+  await until(() => evaluate(`document.querySelector('h1').textContent === 'Pendientes con otro título'`), 'the example to come back', 10000);
+
   // Datos rotos: la página lo dice y se queda como estaba.
   writeFileSync(reportFile, '{');
   await until(() => evaluate(`!document.getElementById('data-error').hidden`), 'the data error to show', 10000);

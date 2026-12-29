@@ -174,6 +174,7 @@ process.stdout.write('[report render]\n');
   ok('the item with captures/<id>.png shows it', /id="fac-01"[^>]*>/.test(pages['items.html']) && pages['items.html'].includes('class="card has-shot has-side" id="fac-01"'));
   ok('a card with nothing beside it is laid out across the width', /class="card" id="cfg-01"/.test(pages['items.html']));
   ok('every card can be folded: a button, and what identifies it on top', (pages['items.html'].match(/<div class="top"><button type="button" class="fold" aria-expanded="true" aria-label="Plegar o desplegar la tarjeta"/g) || []).length === 5);
+  ok('what is left to do comes first and the resolved ones last', ['id="changes"', 'id="decide"', 'id="resolved"'].map((k) => pages['items.html'].indexOf(`<section ${k}`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])));
   ok('every resolved box can be folded too', (pages['items.html'].match(/<article class="resolved[^>]*><div class="top"><button type="button" class="fold"/g) || []).length === (pages['items.html'].match(/<article class="resolved/g) || []).length && pages['items.html'].includes('<article class="resolved'));
   ok('every card carries the check against the code or says there was none',
     pages['items.html'].includes('La tabla sólo busca por texto') && pages['items.html'].includes('Sin verificar: no se ha leído el código.'));
