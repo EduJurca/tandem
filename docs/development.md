@@ -34,7 +34,7 @@
   to Playwright (`--fast`) or steps (`--step`).
 - **`scripts/report.mjs`** (`cli/tandem-report`), **`report-model.mjs`**, **`report-render.mjs`**,
   **`report-server.mjs`**, **`report-assets/`** — reports: what a report is and its minimum requirements,
-  the five pages, and the local server that serves them and saves the answers. Independent of Chrome.
+  the four pages, and the local server that serves them and saves the answers. Independent of Chrome.
 - **`skills/`** — `tandem` (operating the shared browser), `map` (site memory) and `report` (reports).
 - **`agents/web-navigator.md`** — subagent for heavy extraction without polluting the main context.
 
