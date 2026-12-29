@@ -38,6 +38,12 @@ When the report says which project it is about (`project` in `report.json`), "En
 Claude Code agents working there at that moment — only their short description, when they started, how
 long they have been running and their last sign of life — and removes them when they finish.
 
+You can write to an agent while it works: "Decirle algo" under it opens a box for a clarification or
+one more detail. The page stores the note; the Claude Code session that launched the agent passes it
+on and marks it, and the page shows where it is ("Enviado, sin leer", "Pasado al agente a las 10:32")
+and the reply if there is one. What you are writing survives a reload. If the agent finishes before
+the note is passed on, it stays under "Para la revisión".
+
 The pages reload by themselves when Claude changes the data or adds a capture. If you are in the
 middle of writing an answer, they tell you instead of reloading. The interface is in Spanish for now.
 
@@ -51,6 +57,7 @@ middle of writing an answer, they tell you instead of reloading. The interface i
 | `today.json` | Optional: blocker, plan, points to decide, in progress, decided, parked |
 | `captures/` | The images; `captures/<id>.png` is how the item looks today |
 | `answers.json` | What you answered on the page |
+| `messages.json` | The notes you wrote to the working agents, with what became of each |
 | `site/` | The generated pages |
 
 Captures of a real application show real people's data, which is why a report is kept in tandem's data
@@ -65,6 +72,9 @@ tandem-report build <report>                  write the pages
 tandem-report serve <report> [--port <n>]     serve on 127.0.0.1 (default 8799), rebuild on change
 tandem-report shot <report> <id> <image> [--after]
 tandem-report answers <report>                what was answered and what waits, as JSON
+tandem-report messages <report> [--all] [--wait]
+                                              the notes for the agents that wait to be passed on
+tandem-report message <report> <id> [--status delivered|done] [--reply <text>]
 tandem-report list | path <name>
 ```
 

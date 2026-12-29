@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { isMain } from './is-main.mjs';
 import { ensureDataDir } from './paths.mjs';
 import { ID_RE, IMAGE_RE, coverage, listReports, loadReport, readJson, readQuestions, reportsRoot, resolveDir } from './report-model.mjs';
+import { readMessages, updateMessage } from './report-messages.mjs';
 import { DEFAULT_PORT, build, createReportServer, readAnswers } from './report-server.mjs';
 
 const USAGE = `tandem-report <command> [report] [options]
@@ -19,6 +20,10 @@ const USAGE = `tandem-report <command> [report] [options]
                                      file an image as the item's capture (captures/<id>.png);
                                      --after: as one of its "now" captures once resolved
   answers <report>                   print what has been answered, and what has not, as JSON
+  messages <report> [--all] [--wait] print, as JSON, the notes written on the page for the working agents that
+                                     wait to be passed on (--all: every note; --wait: stay until one waits)
+  message <report> <id> [--status delivered|done] [--reply <text>]
+                                     mark a note as passed on to its agent or done, and answer it
   mark-script                        print the path of the script that marks a screen before its capture
   list                               the reports in the data dir
   path <name>                        print a report's folder
@@ -32,8 +37,8 @@ function parseArgs(argv) {
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--after') flags.after = true;
-    else if (a === '--title' || a === '--port') {
+    if (a === '--after' || a === '--all' || a === '--wait') flags[a.slice(2)] = true;
+    else if (a === '--title' || a === '--port' || a === '--status' || a === '--reply') {
       if (argv[i + 1] === undefined) throw new UsageError(`${a} needs a value`);
       flags[a.slice(2)] = argv[++i];
     } else if (a.startsWith('--')) throw new UsageError(`unknown option ${a}`);
@@ -140,6 +145,26 @@ function answers(dir, out) {
   return 0;
 }
 
+// Las notas para los agentes que esperan a que se las pasen. Con --wait no vuelve hasta que hay una:
+// lanzado en segundo plano, avisa a la sesión sin tener que ir mirando.
+async function messages(dir, flags, out) {
+  const waits = (m) => m.status === 'sent';
+  let list = readMessages(dir);
+  while (flags.wait && !list.some(waits)) {
+    await new Promise((r) => setTimeout(r, 1000));
+    list = readMessages(dir);
+  }
+  out(JSON.stringify({ dir, messages: flags.all ? list : list.filter(waits) }, null, 2));
+  return 0;
+}
+
+function message(dir, id, flags, out) {
+  if (!id || (flags.status === undefined && flags.reply === undefined)) throw new UsageError('message needs: <report> <id> and --status delivered|done, --reply <text> or both');
+  if (flags.status !== undefined && flags.status !== 'delivered' && flags.status !== 'done') throw new UsageError('--status must be delivered or done');
+  out(JSON.stringify(updateMessage(dir, id, { status: flags.status, reply: flags.reply }), null, 2));
+  return 0;
+}
+
 export async function main(argv, out = (line) => process.stdout.write(`${line}\n`)) {
   const [command, ...args] = argv;
   if (!command || command === 'help' || command === '--help' || command === '-h') { out(USAGE); return command ? 0 : 2; }
@@ -151,6 +176,8 @@ export async function main(argv, out = (line) => process.stdout.write(`${line}\n
     case 'serve': return serve(resolveDir(rest[0]), flags, out);
     case 'shot': return shot(resolveDir(rest[0]), rest[1], rest[2], flags, out);
     case 'answers': return answers(resolveDir(rest[0]), out);
+    case 'messages': return messages(resolveDir(rest[0]), flags, out);
+    case 'message': return message(resolveDir(rest[0]), rest[1], flags, out);
     case 'path': out(resolveDir(rest[0])); return 0;
     case 'mark-script': out(join(dirname(fileURLToPath(import.meta.url)), 'report-assets', 'mark.js')); return 0;
     case 'list': {

@@ -9,7 +9,9 @@ Running tandem-report:
 `init <name>` creates the report's folder · `check <report>` validates it and says what each item still
 lacks · `build <report>` writes the pages · `serve <report> [--port <n>]` serves them on 127.0.0.1 and
 rebuilds when the data changes (run it in the background) · `shot <report> <id> <image> [--after]` files
-a capture · `answers <report>` prints what was answered on the page · `mark-script` prints the path of
-the script that marks a screen (red box and text) before its capture.
+a capture · `answers <report>` prints what was answered on the page · `messages <report> [--wait]` prints
+the notes written on the page for the working agents · `message <report> <id> --status delivered|done
+[--reply <text>]` marks one · `mark-script` prints the path of the script that marks a screen (red box
+and text) before its capture.
 
 What a report is and how to write one: the `tandem:report` skill.

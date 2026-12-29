@@ -423,6 +423,10 @@ function nowPage({ dir, report, today, answers }) {
     ? `<ul class="plain-list">${[...today.decided].reverse().map((a) => `<li>${hasN(a.n) ? `<b>nº ${esc(a.n)}</b>` : ''}${esc(a.text)}`
       + (a.answer && answers[a.answer] ? `<span class="you-said">Dijiste, el ${shortWhen(answers[a.answer].date)}: ${esc(said(answers[a.answer]))}</span>` : '') + '</li>').join('')}</ul>`
     : '<p class="empty-state" data-nothing-decided>Nada.</p>';
+  // Lo escrito a mano en «En marcha»: cada línea se reconoce por su texto, para dejarle notas.
+  const running = today.in_progress.length
+    ? `<ul class="plain-list">${today.in_progress.map((a) => `<li data-line="${esc(a.text)}"${hasN(a.n) ? ` data-n="${esc(a.n)}"` : ''}>${hasN(a.n) ? `<b>nº ${esc(a.n)}</b>` : ''}${esc(a.text)}</li>`).join('')}</ul>`
+    : '<p class="empty-state" data-nothing-running>Nada ahora mismo.</p>';
   // El número de «Para decidir» es el de la barra: lo que espera respuesta (lo pone al día la página).
   const counts = { decide: today.points.length + itemQuestions(report).length, 'in-progress': today.in_progress.length, decided: today.decided.length, parked: today.parked.length, done: resolved.length };
   return `<main class="wrap">
@@ -438,8 +442,9 @@ ${blocker(today)}
 ${[...today.points.map((p) => point(p, dir, items, answers)), ...itemQuestions(report).map((it) => itemPoint(it, dir))].join('\n') || '<p class="empty-state">Nada por decidir ahora.</p>'}
 ${today.points.length || itemQuestions(report).length ? '<p class="empty-state" data-nothing-to-decide hidden>Nada por decidir ahora.</p>' : ''}
 </section>
-<section data-part="in-progress" hidden><p class="sub">Decidido y haciéndose ahora. Los agentes que están trabajando salen y se quitan solos.</p>
-<ul class="plain-list agents" data-agents="boxes" hidden></ul>${today.in_progress.length ? lines(today.in_progress) : '<p class="empty-state" data-nothing-running>Nada ahora mismo.</p>'}</section>
+<section data-part="in-progress" hidden><p class="sub">Decidido y haciéndose ahora. Los agentes que están trabajando salen y se quitan solos. Con «Decirle algo» les dejas una aclaración o un detalle: se la pasa la sesión que los lanzó.</p>
+<ul class="plain-list agents" data-agents="boxes" hidden></ul>${running}
+<div class="notes-review" data-review hidden><h3>Para la revisión</h3><p class="sub">Notas que no llegaron a pasarse: quien las iba a recibir terminó antes.</p><ul class="plain-list agents"></ul></div></section>
 <section data-part="decided" hidden><p class="sub">Decidido, sin nada que hacer. Lo último, arriba.</p>
 <ul class="plain-list waiting-session" data-answered-waiting hidden></ul>${decided}</section>
 <section data-part="parked" hidden><p class="sub">No se toca hasta que se diga.</p>${lines(today.parked)}</section>

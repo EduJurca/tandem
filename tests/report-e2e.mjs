@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { browserWsUrl, connect } from '../scripts/cdp.mjs';
+import { readMessages, updateMessage } from '../scripts/report-messages.mjs';
 import { createReportServer } from '../scripts/report-server.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -281,10 +282,41 @@ try {
   await go(`${url}now.html#in-progress`);
   const running = `section[data-part="in-progress"]`;
   await until(() => evaluate(`!document.querySelector('${running} [data-agents]').hidden`), 'the working agent to show in Tratando', 10000);
-  ok('now: the agent has its own box: what, when it started, how long, last sign', /^Capturar las pantallasEmpezó a las \d+:\d\d · lleva [34] min · última señal hace \d+ (s|min)$/.test(await evaluate(`document.querySelector('${running} [data-agents] li').textContent`)));
+  ok('now: the agent has its own box: what, when it started, how long, last sign', /^Capturar las pantallasEmpezó a las \d+:\d\d · lleva [34] min · última señal hace \d+ (s|min)$/.test(await evaluate(`(() => { const li = document.querySelector('${running} [data-agents] li'); return li.querySelector('b').textContent + li.querySelector('.when').textContent; })()`)));
   ok('now: the box reads as a box: its name in bold, its own font', await evaluate(`(() => { const b = getComputedStyle(document.querySelector('${running} [data-agents] li b')); return Number(b.fontWeight) >= 700 && !/mono/i.test(b.fontFamily) && b.display === 'block'; })()`));
   ok('now: the tab counts the live agents too', await evaluate(`document.querySelector('[data-tab="in-progress"] span').textContent`) === '2');
+  // Escribirle a un agente. Lo que se está escribiendo aguanta una recarga; enviada, sale con su estado.
+  const box = `${running} [data-agents] li`;
+  const type = (text) => evaluate(`(() => { const li = document.querySelector('${box}'); if (!li.querySelector('.say').hidden) li.querySelector('.say').click(); const a = li.querySelector('textarea'); a.value = ${JSON.stringify(text)}; a.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  ok('now: every agent, and every line by hand, has its «Decirle algo»', await evaluate(`document.querySelector('${box} .say').textContent === 'Decirle algo' && document.querySelectorAll('${running} li[data-line] .say').length === 1 && document.querySelector('${box} form.note').hidden`));
+  await type('Revisa también los bordes');
+  const reloads = loaded;
+  await evaluate(`location.reload()`).catch(() => {});
+  await until(() => loaded > reloads, 'the page to load again');
+  await until(() => evaluate(`document.querySelector('${box} textarea')?.value === 'Revisa también los bordes'`).catch(() => false), 'the note being written to come back after a reload', 10000);
+  ok('now: what was being written to an agent survives a reload, with its box open', await evaluate(`!document.querySelector('${box} form.note').hidden`));
+  await evaluate(`document.querySelector('${box} form.note').requestSubmit()`);
+  await until(() => evaluate(`!!document.querySelector('${box} .note-line')`), 'the note to be sent');
+  const [stored] = readMessages(dir);
+  ok('now: the note is saved for that agent, by the id of its file', stored.agent.id === 'x1' && stored.agent.what === 'Capturar las pantallas' && stored.text === 'Revisa también los bordes' && stored.status === 'sent');
+  ok('now: sent, it shows under the agent as not read yet, and the box closes', await evaluate(`(() => { const li = document.querySelector('${box}'); return /^Enviado a las \\d+:\\d\\d, sin leerQuitar$/.test(li.querySelector('.note-status').textContent) && li.querySelector('form.note').hidden && li.querySelector('textarea').value === ''; })()`));
+  updateMessage(dir, stored.id, { status: 'delivered', reply: 'Lo miro al acabar la tabla.' });
+  await until(() => evaluate(`/^Pasado al agente a las/.test(document.querySelector('${box} .note-status').textContent)`), 'the note to show as passed on', 10000);
+  ok('now: passed on, it says when, shows the reply and can no longer be removed', await evaluate(`(() => { const n = document.querySelector('${box} .note-line'); return /^Contestación a las \\d+:\\d\\d: Lo miro al acabar la tabla\\.$/.test(n.querySelector('.note-reply').textContent) && !n.querySelector('.unsend'); })()`));
+  // El agente acaba con una nota sin pasar y otra a medio escribir: nada se pierde.
+  await type('Y los colores del pie');
+  await evaluate(`document.querySelector('${box} form.note').requestSubmit()`);
+  await until(() => evaluate(`document.querySelectorAll('${box} .note-line').length === 2`), 'the second note to be sent');
+  await type('a medias');
   writeFileSync(join(subagents, 'agent-x1.meta.json'), JSON.stringify({ description: 'Capturar las pantallas', finished: true }));
+  await until(() => evaluate(`document.querySelector('${box}').classList.contains('ended')`), 'the finished agent to keep its box while a note is being written', 10000);
+  ok('now: an agent that ends while you write keeps its box and what you wrote', await evaluate(`document.querySelector('${box} textarea').value === 'a medias' && /^Ha terminado/.test(document.querySelector('${box} .when').textContent)`));
+  await evaluate(`document.querySelector('${box} .cancel').click()`);
+  await until(() => evaluate(`!document.querySelector('${running} [data-review]').hidden`), 'the note that was not passed on to wait for the review', 10000);
+  ok('now: a note the agent never got stays under «Para la revisión», and counts', await evaluate(`(() => { const r = document.querySelector('${running} [data-review]'); return r.querySelector('li b').textContent === 'Capturar las pantallas' && r.querySelector('.note-text').textContent === 'Y los colores del pie' && r.querySelectorAll('li').length === 1 && document.querySelector('[data-tab="in-progress"] span').textContent === '2'; })()`));
+  await evaluate(`document.querySelector('${running} [data-review] .unsend').click()`);
+  await until(() => evaluate(`document.querySelector('${running} [data-review]').hidden`), 'the removed note to go away');
+  ok('now: removing it takes it out of the file too', readMessages(dir).length === 1);
   await until(() => evaluate(`document.querySelector('${running} [data-agents]').hidden`), 'the finished agent to go away', 10000);
   ok('now: the agent goes away when it finishes, and the count with it', await evaluate(`document.querySelector('[data-tab="in-progress"] span').textContent`) === '1');
 

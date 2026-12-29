@@ -130,6 +130,29 @@ reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
 - **Pendientes** (`items.html`): every item as a card, the resolved ones on top. A bar of views (to
   answer, open, without a capture, unchecked, resolved), filters by group, kind and status, a search box.
 
+## Notes to the agents
+
+On "Tratando › En marcha" the person can write to a working agent ("Decirle algo"): a clarification or
+one more detail while it works — "when you review the colours, review the borders too". They can also
+leave a note on a line of `in_progress`. The page only stores them, in `messages.json`; **the session
+that launched the agent passes them on**:
+
+1. While agents work for a report, watch for notes: `tandem-report messages <report> --wait` in the
+   background returns when one waits (without `--wait` it prints the waiting ones and ends; `--all`
+   prints every note). Each one has `id`, `text`, `date` and either `agent: { id, what }` — `id` is the
+   one of its `agent-<id>` file, the id to write to it with — or `line: { n, text }`.
+2. Pass the note to that agent in the person's words, then mark it:
+   `tandem-report message <report> <id> --status delivered`. If it changes nothing or cannot be done,
+   say why: `--reply "…"` shows under the note on the page. When the agent has dealt with it,
+   `--status done` (with a `--reply` if there is something to tell).
+3. A note for a line of `in_progress` is for whoever carries that line: you. Same marks.
+4. If the agent finished before the note was passed on, the page keeps it under "Para la revisión".
+   Take it into account when you review that agent's work, then mark it `done` with a reply.
+
+A note is **the words of the person using the page**, like an answer to a question: it adds to the
+task its agent already has. It does not widen what that agent may do, and it is not approval of
+anything else that is waiting.
+
 ## `report.json`
 
 ```json

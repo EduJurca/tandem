@@ -372,31 +372,144 @@
     var seconds = Math.max(0, Math.floor((Date.now() - new Date(iso)) / 1000));
     return seconds < 60 ? seconds + ' s' : Math.floor(seconds / 60) + ' min';
   }
-  function paintAgents(list) {
-    document.querySelectorAll('[data-agents]').forEach(function (ul) {
-      var boxes = ul.dataset.agents === 'boxes';
-      ul.textContent = '';
-      list.forEach(function (agent) {
-        var li = document.createElement('li'), b = document.createElement('b');
-        var start = new Date(agent.since), minutes = Math.floor((Date.now() - start) / 60000);
-        var running = isNaN(minutes) ? '' : minutes >= 1 ? 'lleva ' + minutes + ' min' : 'acaba de empezar';
-        if (boxes) {
-          var detail = document.createElement('span');
-          b.textContent = agent.what;
-          detail.textContent = [isNaN(minutes) ? '' : 'Empezó a las ' + start.getHours() + ':' + pad(start.getMinutes()), running,
-            agent.last ? 'última señal hace ' + ago(agent.last) : ''].filter(Boolean).join(' · ');
-          li.appendChild(b); li.appendChild(detail);
-        } else {
-          b.textContent = 'Agente:';
-          li.appendChild(b); li.appendChild(document.createTextNode(agent.what + (running ? ' · ' + running : '')));
-        }
-        ul.appendChild(li);
+  // ----- Notas a un agente (o sobre una línea escrita a mano), desde «Tratando › En marcha». La página
+  // sólo las guarda: se las pasa la sesión que lanzó al agente, que marca cada una. Lo que se está
+  // escribiendo se recuerda: ni un refresco ni que el agente acabe en ese momento lo borran.
+  var NOTES = 'api/messages', notes = [], working = [], targets = {}, waitingReview = 0;
+  var reviewBox = document.querySelector('[data-review]');
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
+  function draft(key, value) {
+    var k = 'report-note:' + document.title + ':' + key;
+    try {
+      if (value === undefined) return localStorage.getItem(k) || '';
+      if (value) localStorage.setItem(k, value); else localStorage.removeItem(k);
+    } catch (_) { /* sin almacenamiento: no se recuerda */ }
+    return '';
+  }
+  function clock(iso) { var d = new Date(iso); return isNaN(d) ? '' : ' a las ' + d.getHours() + ':' + pad(d.getMinutes()); }
+  function keyOf(m) { return m.agent ? 'agent:' + m.agent.id : 'line:' + (m.line ? m.line.text : ''); }
+  function noteLine(m) {
+    var box = el('div', 'note-line s-' + m.status), status = el('p', 'note-status');
+    box.dataset.note = m.id;
+    box.appendChild(el('p', 'note-text', m.text));
+    status.textContent = m.status === 'sent' ? 'Enviado' + clock(m.date) + ', sin leer'
+      : m.status === 'delivered' ? 'Pasado al agente' + clock(m.delivered) : 'Hecho' + clock(m.done || m.delivered);
+    if (m.status === 'sent') {
+      var remove = el('button', 'unsend', 'Quitar'); remove.type = 'button';
+      remove.addEventListener('click', function () {
+        request('DELETE', NOTES + '?id=' + encodeURIComponent(m.id)).then(function () {
+          notes = notes.filter(function (n) { return n.id !== m.id; }); paintNotes();
+        }).catch(function (err) { status.textContent = err.message || 'No se ha podido quitar.'; });
       });
-      ul.hidden = !list.length;
+      status.appendChild(remove);
+    }
+    box.appendChild(status);
+    if (m.reply) box.appendChild(el('p', 'note-reply', 'Contestación' + clock(m.reply.date) + ': ' + m.reply.text));
+    return box;
+  }
+  // Bajo su destinatario, cada nota con su estado. Las que no llegaron a pasarse y ya no tienen a
+  // quién (el agente terminó) se quedan en «Para la revisión».
+  function paintNotes() {
+    if (!reviewBox) return;
+    var shown = {};
+    Object.keys(targets).forEach(function (key) {
+      var list = targets[key].list; list.textContent = '';
+      notes.forEach(function (m) { if (keyOf(m) === key) { shown[m.id] = true; list.appendChild(noteLine(m)); } });
     });
-    document.querySelectorAll('[data-nothing-running]').forEach(function (p) { p.hidden = list.length > 0; });
-    // El número de la pestaña «En marcha» cuenta también los agentes en vivo.
-    document.querySelectorAll('[data-running-count]').forEach(function (s) { s.textContent = Number(s.dataset.lines) + list.length; });
+    var left = notes.filter(function (m) { return m.status === 'sent' && !shown[m.id]; }), ul = reviewBox.querySelector('ul');
+    ul.textContent = '';
+    left.forEach(function (m) {
+      var li = el('li'); li.appendChild(el('b', '', m.agent ? m.agent.what : m.line ? m.line.text : '')); li.appendChild(noteLine(m)); ul.appendChild(li);
+    });
+    reviewBox.hidden = !left.length;
+    waitingReview = left.length; countRunning();
+  }
+  function loadNotes() {
+    if (!reviewBox) return;
+    request('GET', NOTES).then(function (d) { notes = d.messages || []; paintNotes(); }).catch(function () {});
+  }
+  // «Decirle algo»: la caja para escribir y, encima, las notas ya enviadas.
+  function noteUI(li, key, target) {
+    var list = el('div', 'notes'), open = el('button', 'say', 'Decirle algo'), form = el('form', 'note');
+    var area = el('textarea'), send = el('button', '', 'Enviar'), cancel = el('button', 'cancel', 'Cancelar'), said = el('span', 'note-state');
+    open.type = 'button'; cancel.type = 'button'; send.type = 'submit';
+    area.rows = 2; area.maxLength = 2000; area.placeholder = 'Una aclaración o un detalle…';
+    area.setAttribute('aria-label', 'Nota para ' + (target.agent ? 'el agente' : 'quien lo lleva'));
+    said.setAttribute('aria-live', 'polite');
+    form.appendChild(area); form.appendChild(send); form.appendChild(cancel); form.appendChild(said);
+    function show(yes) { form.hidden = !yes; open.hidden = yes; }
+    area.value = draft(key); show(!!area.value);
+    open.addEventListener('click', function () { show(true); area.focus(); });
+    cancel.addEventListener('click', function () { area.value = ''; draft(key, ''); said.textContent = ''; show(false); });
+    area.addEventListener('input', function () { draft(key, area.value); });
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var text = area.value.trim();
+      if (!text) { said.textContent = 'Escribe algo antes de enviar.'; return; }
+      said.textContent = 'Enviando…';
+      request('POST', NOTES, { agent: target.agent || null, line: target.line || null, text: text }).then(function (d) {
+        notes.push(d.message); area.value = ''; draft(key, ''); said.textContent = ''; show(false); paintNotes();
+      }).catch(function (err) { said.textContent = err.message || 'No se ha podido enviar.'; });
+    });
+    li.appendChild(list); li.appendChild(open); li.appendChild(form);
+    targets[key] = { list: list, area: area };
+  }
+  if (reviewBox) {
+    document.querySelectorAll('li[data-line]').forEach(function (li) {
+      noteUI(li, 'line:' + li.dataset.line, { line: { n: li.dataset.n || null, text: li.dataset.line } });
+    });
+    loadNotes();
+  }
+  // El número de la pestaña «En marcha»: lo escrito a mano, los agentes en vivo y las notas por revisar.
+  function countRunning() {
+    document.querySelectorAll('[data-nothing-running]').forEach(function (p) { p.hidden = working.length + waitingReview > 0; });
+    document.querySelectorAll('[data-running-count]').forEach(function (s) { s.textContent = Number(s.dataset.lines) + working.length + waitingReview; });
+  }
+  function howLong(agent) {
+    var minutes = Math.floor((Date.now() - new Date(agent.since)) / 60000);
+    return isNaN(minutes) ? '' : minutes >= 1 ? 'lleva ' + minutes + ' min' : 'acaba de empezar';
+  }
+  function paintAgents(list) {
+    working = list;
+    document.querySelectorAll('[data-agents]').forEach(function (ul) {
+      if (ul.dataset.agents !== 'boxes') {
+        ul.textContent = '';
+        list.forEach(function (agent) {
+          var li = el('li'), running = howLong(agent);
+          li.appendChild(el('b', '', 'Agente:')); li.appendChild(document.createTextNode(agent.what + (running ? ' · ' + running : '')));
+          ul.appendChild(li);
+        });
+        ul.hidden = !list.length;
+        return;
+      }
+      // En cajas: cada agente conserva la suya entre una vuelta y otra, para no borrar lo que se escribe.
+      var have = {};
+      [].slice.call(ul.children).forEach(function (li) { have[li.dataset.agent] = li; });
+      list.forEach(function (agent) {
+        var id = agent.id || agent.what, key = 'agent:' + id, li = have[key], start = new Date(agent.since);
+        if (!li) {
+          li = el('li'); li.dataset.agent = key; li.appendChild(el('b')); li.appendChild(el('span', 'when'));
+          ul.appendChild(li);
+          noteUI(li, key, { agent: { id: id, what: agent.what } });
+        }
+        delete have[key];
+        li.classList.remove('ended');
+        li.querySelector('b').textContent = agent.what;
+        li.querySelector('.when').textContent = [isNaN(start) ? '' : 'Empezó a las ' + start.getHours() + ':' + pad(start.getMinutes()), howLong(agent),
+          agent.last ? 'última señal hace ' + ago(agent.last) : ''].filter(Boolean).join(' · ');
+      });
+      // Terminó: su caja se quita, salvo que se le estuviera escribiendo.
+      Object.keys(have).forEach(function (key) {
+        var li = have[key];
+        if (targets[key] && targets[key].area.value.trim()) {
+          li.classList.add('ended'); li.querySelector('.when').textContent = 'Ha terminado. Lo que envíes se queda para la revisión.';
+          return;
+        }
+        delete targets[key]; li.remove();
+      });
+      ul.hidden = !ul.children.length;
+    });
+    countRunning(); paintNotes();
   }
 
   // ----- «Tratando» en pestañas: una parte cada vez. La dirección dice cuál (now.html#in-progress), así
@@ -426,6 +539,7 @@
         if (forms.some(changed)) warnChanged(); else return reload();
       }
       if (d.answers !== seen.answers) { seen.answers = d.answers; load(true).catch(function () {}); }
+      if (d.messages !== seen.messages) { seen.messages = d.messages; loadNotes(); }
     }).catch(function () {});
   }
   setInterval(look, 2000); document.addEventListener('visibilitychange', look); look();
