@@ -270,13 +270,17 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 .panel [data-agents]{margin-bottom:0}
 /* Notas a un agente desde «En marcha»: el botón, la caja para escribir y cada nota con su estado. */
 .plain-list.agents li.ended{border-left-color:var(--muted)}
-.say,.note button,.unsend{font:inherit;font-size:.8rem;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--muted);padding:2px 10px;cursor:pointer}
-.say{display:block;margin-top:6px}
-.say:focus-visible,.note button:focus-visible,.unsend:focus-visible,.note textarea:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-.note{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:start;margin-top:6px}
-.note textarea{font:inherit;font-size:.9rem;border:1px solid var(--line);border-radius:8px;padding:6px 10px;resize:vertical;min-height:2.6em}
-.note button[type=submit]{background:var(--button);border-color:var(--button);color:#fff;font-weight:600}
-.note .note-state{grid-column:1/-1;font-size:.82rem}
+.say,.say-box button,.unsend{font:inherit;font-size:.8rem;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--muted);padding:2px 10px;cursor:pointer}
+/* «Decirle algo», a la derecha de su fila y con peso; en estrecho, debajo. */
+li:has(>.say:not([hidden])){position:relative;padding-right:10rem}
+.say{position:absolute;top:50%;right:16px;transform:translateY(-50%);margin:0;font-size:.88rem;font-weight:700;color:var(--ink);border-color:var(--ink);padding:5px 14px}
+.say:hover{background:var(--button);color:#fff}
+.say:focus-visible,.say-box button:focus-visible,.unsend:focus-visible,.say-box textarea:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+/* La caja para escribir (no es `.note`, que es el recuadro amarillo de una tarjeta). */
+.say-box{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:start;margin:8px 0 2px}
+.say-box textarea{font:inherit;font-size:.9rem;border:1px solid var(--line);border-radius:8px;padding:6px 10px;resize:vertical;min-height:2.6em}
+.say-box button[type=submit]{background:var(--button);border-color:var(--button);color:#fff;font-weight:600}
+.say-box .note-state{grid-column:1/-1;font-size:.82rem}
 .notes{display:grid;gap:6px;margin-top:6px}
 .notes:empty{display:none}
 .note-line{border-left:3px solid var(--partial-fg);padding:1px 0 1px 10px}
@@ -298,6 +302,6 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 
 /* Más estrecho: los filtros en una fila propia, a partes iguales; la marca del menú deja sitio. */
 @media (max-width:900px){.filters .tools{flex:1 1 100%;margin-left:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.filters select,.filters input[type=search]{width:100%;min-width:0}}
-@media (max-width:640px){.menu .brand{display:none}.menu .wrap{justify-content:flex-end}.menu a{padding:0 11px}.filters .tools{grid-template-columns:repeat(2,minmax(0,1fr))}.summary th,.summary td{padding:6px 6px}}
+@media (max-width:640px){li:has(>.say:not([hidden])){padding-right:14px}.say{position:static;display:block;transform:none;margin:8px 0 0 auto}.menu .brand{display:none}.menu .wrap{justify-content:flex-end}.menu a{padding:0 11px}.filters .tools{grid-template-columns:repeat(2,minmax(0,1fr))}.summary th,.summary td{padding:6px 6px}}
 @media (max-width:900px){.card.has-side .body{display:block}.folded .meta .ref{display:none}.resolved{display:block}.before-after{grid-template-columns:1fr;margin-top:12px}.point{display:block}.point .q{margin-top:10px}}
 @media (max-width:520px){.folded .meta .grp{display:none}.wrap{padding:0 12px}.data-error{margin:12px 12px 0}table.summary{table-layout:auto}h1{font-size:1.3rem}.filters{position:static}.sec-head{position:static}}

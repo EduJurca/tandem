@@ -431,7 +431,7 @@
   }
   // «Decirle algo»: la caja para escribir y, encima, las notas ya enviadas.
   function noteUI(li, key, target) {
-    var list = el('div', 'notes'), open = el('button', 'say', 'Decirle algo'), form = el('form', 'note');
+    var list = el('div', 'notes'), open = el('button', 'say', 'Decirle algo'), form = el('form', 'say-box');
     var area = el('textarea'), send = el('button', '', 'Enviar'), cancel = el('button', 'cancel', 'Cancelar'), said = el('span', 'note-state');
     open.type = 'button'; cancel.type = 'button'; send.type = 'submit';
     area.rows = 2; area.maxLength = 2000; area.placeholder = 'Una aclaración o un detalle…';
