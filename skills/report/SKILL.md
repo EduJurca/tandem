@@ -16,6 +16,10 @@ Run the program by path: `"${CLAUDE_PLUGIN_ROOT}/cli/tandem-report"` (below, `ta
 Whatever the source is, read it looking for the same three things in every item. One request is one
 item; do not merge two requests, do not split one.
 
+The source can be the conversation itself. When the person asks for changes in chat, each request is
+an item and their message is its source: quote it in `task.quote` exactly as they wrote it, without
+tidying it up, and name the message in `task.ref`. They recognise their own words at a glance.
+
 1. **The task** — what is asked, in the requester's terms (`task.asks`), and what has to change for it
    to be done (`task.change`). Keep where it comes from (`task.ref`, `task.n`) and, when it helps, the
    original words untouched (`task.quote`). A source often holds the request AND what the team answered
