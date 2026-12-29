@@ -291,24 +291,27 @@ try {
   // Escribirle a un agente. Lo que se está escribiendo aguanta una recarga; enviada, sale con su estado.
   const box = `${running} [data-agents] li`;
   const type = (text) => evaluate(`(() => { const li = document.querySelector('${box}'); if (!li.querySelector('.say').hidden) li.querySelector('.say').click(); const a = li.querySelector('textarea'); a.value = ${JSON.stringify(text)}; a.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-  ok('now: every agent, and every line by hand, has its «Decirle algo»', await evaluate(`document.querySelector('${box} .say').textContent === 'Decirle algo' && document.querySelectorAll('${running} li[data-line] .say').length === 1 && document.querySelector('${box} form.note').hidden`));
+  ok('now: every agent, and every line by hand, has its «Decirle algo»', await evaluate(`document.querySelector('${box} .say').textContent === 'Decirle algo' && document.querySelectorAll('${running} li[data-line] .say').length === 1 && document.querySelector('${box} form.say-box').hidden`));
+  ok('now: «Decirle algo» sits at the right of its row: dark, rectangular, in bold, with its icon', await evaluate(`(() => { const li = document.querySelector('${box}'), b = li.querySelector('.say'), r = b.getBoundingClientRect(), l = li.getBoundingClientRect(), s = getComputedStyle(b), icon = getComputedStyle(b, '::before'); return l.right - r.right < 24 && r.left > l.left + l.width / 2 && Number(s.fontWeight) >= 700 && s.backgroundColor === 'rgb(17, 17, 17)' && s.color === 'rgb(255, 255, 255)' && s.borderRadius === '6px' && icon.width === '16px' && r.top - l.top >= 8 && l.bottom - r.bottom >= 8; })()`));
+  ok('now: a row of one line keeps the button off its edges', await evaluate(`(() => { const li = document.querySelector('${running} li[data-line]'), r = li.querySelector('.say').getBoundingClientRect(), l = li.getBoundingClientRect(); return r.top - l.top >= 8 && l.bottom - r.bottom >= 8; })()`));
   await type('Revisa también los bordes');
+  ok('now: the box to write in is plain: no yellow background, no bold text', await evaluate(`(() => { const f = document.querySelector('${box} form.say-box'), s = getComputedStyle(f); return s.backgroundColor === 'rgba(0, 0, 0, 0)' && Number(getComputedStyle(f.querySelector('textarea')).fontWeight) === 400 && f.querySelector('.say') === null && document.querySelector('${box} .say').hidden; })()`));
   const reloads = loaded;
   await evaluate(`location.reload()`).catch(() => {});
   await until(() => loaded > reloads, 'the page to load again');
   await until(() => evaluate(`document.querySelector('${box} textarea')?.value === 'Revisa también los bordes'`).catch(() => false), 'the note being written to come back after a reload', 10000);
-  ok('now: what was being written to an agent survives a reload, with its box open', await evaluate(`!document.querySelector('${box} form.note').hidden`));
-  await evaluate(`document.querySelector('${box} form.note').requestSubmit()`);
+  ok('now: what was being written to an agent survives a reload, with its box open', await evaluate(`!document.querySelector('${box} form.say-box').hidden`));
+  await evaluate(`document.querySelector('${box} form.say-box').requestSubmit()`);
   await until(() => evaluate(`!!document.querySelector('${box} .note-line')`), 'the note to be sent');
   const [stored] = readMessages(dir);
   ok('now: the note is saved for that agent, by the id of its file', stored.agent.id === 'x1' && stored.agent.what === 'Capturar las pantallas' && stored.text === 'Revisa también los bordes' && stored.status === 'sent');
-  ok('now: sent, it shows under the agent as not read yet, and the box closes', await evaluate(`(() => { const li = document.querySelector('${box}'); return /^Enviado a las \\d+:\\d\\d, sin leerQuitar$/.test(li.querySelector('.note-status').textContent) && li.querySelector('form.note').hidden && li.querySelector('textarea').value === ''; })()`));
+  ok('now: sent, it shows under the agent as not read yet, and the box closes', await evaluate(`(() => { const li = document.querySelector('${box}'); return /^Enviado a las \\d+:\\d\\d, sin leerQuitar$/.test(li.querySelector('.note-status').textContent) && li.querySelector('form.say-box').hidden && li.querySelector('textarea').value === ''; })()`));
   updateMessage(dir, stored.id, { status: 'delivered', reply: 'Lo miro al acabar la tabla.' });
   await until(() => evaluate(`/^Pasado al agente a las/.test(document.querySelector('${box} .note-status').textContent)`), 'the note to show as passed on', 10000);
   ok('now: passed on, it says when, shows the reply and can no longer be removed', await evaluate(`(() => { const n = document.querySelector('${box} .note-line'); return /^Contestación a las \\d+:\\d\\d: Lo miro al acabar la tabla\\.$/.test(n.querySelector('.note-reply').textContent) && !n.querySelector('.unsend'); })()`));
   // El agente acaba con una nota sin pasar y otra a medio escribir: nada se pierde.
   await type('Y los colores del pie');
-  await evaluate(`document.querySelector('${box} form.note').requestSubmit()`);
+  await evaluate(`document.querySelector('${box} form.say-box').requestSubmit()`);
   await until(() => evaluate(`document.querySelectorAll('${box} .note-line').length === 2`), 'the second note to be sent');
   await type('a medias');
   writeFileSync(join(subagents, 'agent-x1.meta.json'), JSON.stringify({ description: 'Capturar las pantallas', finished: true }));
