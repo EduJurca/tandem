@@ -153,7 +153,8 @@ export function createReportServer(dir, { port = DEFAULT_PORT, watchMs = 1000, l
   let timer = null;
   let boundPort = port;
 
-  const dataSignature = () => [mtime(join(dir, 'report.json')), mtime(join(dir, 'today.json')), capturesSignature(dir)].join('#');
+  // Las respuestas también: un punto que se vuelve a preguntar enseña lo que se contestó.
+  const dataSignature = () => [mtime(join(dir, 'report.json')), mtime(join(dir, 'today.json')), mtime(join(dir, 'answers.json')), capturesSignature(dir)].join('#');
   function rebuild() {
     let result;
     try { result = build(dir); } catch (e) { result = { errors: [e.message], written: [] }; }

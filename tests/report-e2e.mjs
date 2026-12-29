@@ -189,7 +189,22 @@ try {
   await go(`${url}index.html`);
   ok('index: only the unanswered question is listed', await evaluate(`[...document.querySelectorAll('[data-question]:not([hidden])')].map((l) => l.dataset.question).join()`) === 't-sufijo');
 
+  // Volver a preguntar: lo nuevo va marcado hasta que se contesta la pregunta nueva.
+  const todayFile = join(dir, 'today.json');
+  const today = JSON.parse(readFileSync(todayFile, 'utf8'));
+  today.points.push({ id: 't-subir-2', group: 'Las ramas', title: 'Subir lo hecho, otra vez', now: 'Todo en local.', proposal: 'Subir sólo el front.',
+    question: { text: '¿Subo el front?', options: ['Sí', 'No'] }, thread: [{ answer: 't-subir', reply: 'El back se queda; subo sólo el front.', date: '2027-01-02T09:40' }] });
+  today.points = today.points.filter((p) => p.id !== 't-subir');
+  writeFileSync(todayFile, JSON.stringify(today, null, 2));
+  await go(`${url}now.html`);
+  await until(() => evaluate(`!!document.querySelector('#t-subir-2 .thread')`), 'the page with the thread', 10000);
+  ok('now: asked again shows what was said and the reply marked new', await evaluate(`(() => { const p = document.querySelector('#t-subir-2'); return p.querySelector('.thread .you').textContent.includes('Sí') && [...p.querySelectorAll('.new-mark')].map((n) => n.textContent + ':' + n.hidden).join() === 'Te he contestado:false,Nuevo:false'; })()`));
+  await evaluate(`(() => { const f = document.querySelector('#t-subir-2 form.q'); f.querySelector('input[value="1"]').click(); f.requestSubmit(); })()`);
+  await until(() => evaluate(`document.querySelector('#t-subir-2').classList.contains('is-answered')`), 'the new question to be answered');
+  ok('now: answering the new question takes the marks away', await evaluate(`[...document.querySelectorAll('#t-subir-2 .new-mark')].every((n) => n.hidden)`));
+
   // Marcar una pantalla antes de capturarla: recuadro y texto, y se quita.
+  await go(`${url}index.html`);
   await evaluate(readFileSync(join(ROOT, 'scripts', 'report-assets', 'mark.js'), 'utf8'));
   const lost = await evaluate(`tandemMark([{ sel: 'h1', text: 'Cambia: el título' }, { sel: '.panel', text: 'Falta: un botón', missing: true }, { sel: '#no-such' }])`);
   ok('mark: a box and a text per mark, and what was not found comes back', lost.join() === '#no-such' && await evaluate(`document.querySelectorAll('[data-tandem-mark]').length`) === 4);

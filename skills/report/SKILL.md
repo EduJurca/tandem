@@ -181,6 +181,20 @@ as "to review".
 }
 ```
 
+**Asking again.** When the person answers a point with a doubt, do not rewrite the point in place:
+they could not tell what is new. Answer in a thread and ask again under a NEW id (with the same id the
+question would show as already answered):
+
+```json
+{ "id": "t-sufijo-2", "title": "…", "now": "…", "proposal": "…", "question": { "text": "¿…?", "options": ["Sí", "No"] },
+  "thread": [{ "answer": "t-sufijo", "reply": "What you answer to their doubt.", "date": "2026-12-29T09:40" }] }
+```
+
+Each round names the question they answered (`answer`; what they said is read from the saved answers,
+it is not copied) and what you reply. The page shows their answer and, under it, your reply marked
+"Nuevo"; earlier rounds are folded. The point is tagged "Te he contestado" until they answer the new
+question. In `decided`, `"answer": "<id>"` adds what they said and when.
+
 A step's `status` is `done`, `doing` or `todo` (default). Point ids and item ids share one space.
 A point's `item` is the id of the item the question comes from: under the question the page shows what
 the source says, the screen before the change with the date of its capture, and a link to the card.

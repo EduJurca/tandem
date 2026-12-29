@@ -98,6 +98,16 @@ process.stdout.write('[report model]\n');
   const ghost = exampleToday(); ghost.points[0].resolved = ['fac-01'];
   ok('a point can only link to items that are resolved', has(errorsOf(example(), ghost), 'not a resolved item'));
 
+  // Volver a preguntar: la vuelta nombra la pregunta contestada, que tiene que estar guardada.
+  const again = exampleToday();
+  again.points[1] = { ...again.points[1], id: 't-subir-2', thread: [{ answer: 't-subir', reply: 'Subo sólo el front.', date: '2027-01-02T09:40' }] };
+  const savedOnce = { 't-subir': { id: 't-subir', question: '¿Subo?', option: 2, option_text: 'Todavía no', text: 'el back no', date: '2027-01-02T09:35:00' } };
+  ok('a round of a thread needs the saved answer it replies to', has(errorsOf(example(), again), 'no saved answer for "t-subir"') && validate(example(), again, TMP, savedOnce).errors.length === 0);
+  const sameId = exampleToday(); sameId.points[1].thread = [{ answer: 't-subir', reply: 'x' }];
+  ok('the question asked again needs a new id', has(validate(example(), sameId, TMP, savedOnce).errors, 'needs a new id'));
+  const said = exampleToday(); said.decided[0].answer = 'nope';
+  ok('a decided line can only quote a saved answer', has(errorsOf(example(), said), 'no saved answer for "nope"'));
+
   writeFileSync(join(dir, 'report.json'), '{');
   const broken = loadReport(dir);
   ok('broken JSON is an error with the file name, not a crash', broken.errors.length === 1 && broken.errors[0].startsWith('report.json: is not valid JSON'));
@@ -164,6 +174,21 @@ process.stdout.write('[report render]\n');
   rmSync(join(dir, 'captures', 'fac-02.png'));
   ok('Tratando goes in tabs, one part at a time', (linked.match(/<section data-part="[a-z-]+" hidden>/g) || []).length === 4 && linked.includes('<a href="#in-progress" data-tab="in-progress">En marcha <span data-running-count data-lines="1">1</span></a>'));
   ok('the index links straight to the tab', pages['index.html'].includes('href="now.html#in-progress"') && pages['index.html'].includes('href="now.html#decide"'));
+  // Un punto que se vuelve a preguntar, con dos vueltas, y lo decidido con lo que se dijo.
+  const talk = exampleToday();
+  talk.points[1] = { ...talk.points[1], id: 't-subir-3', thread: [{ answer: 't-subir', reply: 'Subo sólo el front.' }, { answer: 't-subir-2', reply: 'Vale: <espero> al back.', date: '2027-01-02T10:05' }] };
+  talk.decided = [{ n: 3, text: 'Primero.' }, { n: 4, text: 'Último.', answer: 't-subir' }];
+  writeFileSync(join(dir, 'today.json'), JSON.stringify(talk));
+  writeFileSync(join(dir, 'answers.json'), JSON.stringify({ answers: {
+    't-subir': { id: 't-subir', question: '¿Subo?', option: 2, option_text: 'Todavía no', text: 'el back no', date: '2027-01-02T09:35:00' },
+    't-subir-2': { id: 't-subir-2', question: '¿Subo?', option: null, option_text: null, text: '¿y el back?', date: '2027-01-02T10:00:00' } } }));
+  const threaded = renderSite(loadReport(dir));
+  ok('asked again: the last round in sight, what they said and the reply marked new',
+    /<div class="thread"><details><summary>Lo hablado antes \(1\)<\/summary>[\s\S]*Todavía no · «el back no»[\s\S]*<\/details><div class="you"><p class="who">Tú · 02\/01 a las 10:00<\/p><p>«¿y el back\?»<\/p><\/div><div class="me"><p class="who">Te contesto · 02\/01 a las 10:05<span class="new-mark">Nuevo<\/span><\/p><p>Vale: &lt;espero&gt; al back\.<\/p>/.test(threaded['now.html']));
+  ok('asked again: the point and its line on the index are tagged', threaded['now.html'].includes('<span class="new-mark">Te he contestado</span></header>') && threaded['index.html'].includes('</a><span class="new-mark">Te he contestado</span></li>'));
+  ok('decided: the latest on top, with what was said and when', /Último\.<span class="you-said">Dijiste, el 02\/01 a las 9:35: Todavía no · «el back no»<\/span><\/li><li><b>nº 3<\/b>Primero\./.test(threaded['now.html']));
+  writeFileSync(join(dir, 'today.json'), JSON.stringify(exampleToday()));
+  rmSync(join(dir, 'answers.json'));
   ok('first write: four files', writeSite(dir, pages).length === 4);
   ok('second write: nothing changes', writeSite(dir, pages).length === 0);
 

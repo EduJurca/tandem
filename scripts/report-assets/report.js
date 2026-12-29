@@ -241,6 +241,8 @@
     var clarified = box.dataset.clarified, review = !!a && !!clarified && a.date < clarified, flag = box.querySelector('.review');
     box.classList.toggle('needs-review', review); if (flag) flag.hidden = !review;
     box.querySelector('.answered').hidden = !a;
+    // Lo marcado como nuevo en un punto que se volvió a preguntar deja de serlo al contestarlo.
+    box.querySelectorAll('.new-mark').forEach(function (n) { n.hidden = !!a; });
     collapse(form, !!a && !review && !gone);
     say(form, a ? 'Guardada' + when(a.date) + '.' : '', a ? 'ok' : '');
   }
