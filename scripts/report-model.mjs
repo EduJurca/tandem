@@ -30,7 +30,10 @@ export const STATUS_CHIP = { closed: 'Cerrada', deferred: 'Aplazada', other: 'La
 export const STEP_STATES = { done: 'Hecho', doing: 'En marcha', todo: 'Pendiente' };
 
 // Las pestañas de «Tareas» se abren por su nombre en la dirección: un punto no puede llamarse igual.
-export const NOW_PART_KEYS = ['decide', 'in-progress', 'decided', 'parked', 'done'];
+export const NOW_PART_KEYS = ['decide', 'review', 'in-progress', 'decided', 'parked', 'done'];
+// Lo terminado espera el visto bueno de la persona. Su respuesta se guarda como otra más, con este id.
+export const REVIEW_OPTIONS = ['Está bien', 'Hay que cambiar algo'];
+export const reviewId = (r) => r.id || `rev-${r.item}`;
 export const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const IMAGE_RE = /\.(png|jpe?g|webp|gif)$/i;
 const SAFE_PATH_RE = /^captures\/[A-Za-z0-9._/-]+$/;
@@ -264,9 +267,46 @@ export function savedAnswers(dir) {
   } catch { return {}; }
 }
 
+// Lo que se vuelve a preguntar: cada vuelta, la pregunta que contestó y lo que se le responde.
+function checkThread(thread, id, w, issues, answers) {
+  if (thread === undefined) return;
+  if (!Array.isArray(thread)) { issues.err(w, 'thread must be a list'); return; }
+  thread.forEach((round, n) => {
+    const tw = `${w}.thread[${n}]`;
+    if (!isObj(round) || !isStr(round.answer) || !isStr(round.reply)) { issues.err(tw, 'needs answer (the id of the question that was answered) and reply'); return; }
+    unknownKeys(round, ['answer', 'reply', 'date'], tw, issues);
+    if (round.answer === id) issues.err(tw, 'the question asked again needs a new id: with the same one it would show as answered');
+    // Sin la respuesta guardada (se quitó): la vuelta se pinta sin la cita. No para el reporte.
+    else if (!isObj(answers[round.answer])) issues.warn(tw, `there is no saved answer for "${round.answer}": shown without what was said`);
+    if (round.date !== undefined && (!isStr(round.date) || !LOCAL_ISO_RE.test(round.date))) issues.err(tw, 'date must be local time as YYYY-MM-DDTHH:MM');
+  });
+}
+
+// Lo terminado que espera el visto bueno: puntos resueltos, cada uno una vez.
+function checkReview(list, items, points, issues, answers) {
+  if (list === undefined) return;
+  if (!Array.isArray(list)) { issues.err('today.review', 'must be a list'); return; }
+  const seen = new Set();
+  const ids = new Set();
+  list.forEach((r, i) => {
+    const w = `today.review[${i}]${isObj(r) && isStr(r.item) ? ` (${r.item})` : ''}`;
+    if (!isObj(r) || !isStr(r.item)) { issues.err(w, 'item is required: the id of a resolved item'); return; }
+    unknownKeys(r, ['item', 'where', 'id', 'thread'], w, issues);
+    if (!items.get(r.item)?.resolved) issues.err(w, `"${r.item}" is not a resolved item of the report`);
+    if (seen.has(r.item)) issues.err(w, 'the item is already in the list');
+    seen.add(r.item);
+    if (r.where !== undefined && !isStr(r.where)) issues.err(w, 'where must be text: where the change is meanwhile');
+    if (r.id !== undefined && (!isStr(r.id) || !ID_RE.test(r.id))) { issues.err(w, 'id: lowercase letters, digits and hyphens'); return; }
+    const id = reviewId(r);
+    if (ids.has(id) || items.has(id) || points.has(id)) issues.err(w, `id "${id}" is repeated (points, items and reviews share one space)`);
+    ids.add(id);
+    checkThread(r.thread, id, w, issues, answers);
+  });
+}
+
 function validateToday(today, report, dir, issues, answers) {
   if (!isObj(today)) { issues.err('today.json', 'must be an object'); return; }
-  unknownKeys(today, ['blocker', 'plan', 'points', 'in_progress', 'decided', 'parked', 'done'], 'today.json', issues);
+  unknownKeys(today, ['blocker', 'plan', 'points', 'review', 'in_progress', 'decided', 'parked', 'done'], 'today.json', issues);
   if (today.blocker !== undefined && (!isObj(today.blocker) || !isStr(today.blocker.title) || !isStr(today.blocker.text))) {
     issues.err('today.blocker', 'needs title and text');
   }
@@ -302,19 +342,7 @@ function validateToday(today, report, dir, issues, answers) {
         if (p.question === undefined) issues.err(w, 'question is required: a point is something to decide');
         else checkQuestion(p.question, `${w}.question`, dir, issues, { contextKey: false });
         if (p.clarification !== undefined) checkClarification(p.clarification, `${w}.clarification`, issues);
-        // Un punto que se vuelve a preguntar: cada vuelta, la pregunta que contestó y lo que se le responde.
-        if (p.thread !== undefined) {
-          if (!Array.isArray(p.thread)) issues.err(w, 'thread must be a list');
-          else p.thread.forEach((round, n) => {
-            const tw = `${w}.thread[${n}]`;
-            if (!isObj(round) || !isStr(round.answer) || !isStr(round.reply)) { issues.err(tw, 'needs answer (the id of the question that was answered) and reply'); return; }
-            unknownKeys(round, ['answer', 'reply', 'date'], tw, issues);
-            if (round.answer === p.id) issues.err(tw, 'the question asked again needs a new id: with the same one it would show as answered');
-            // Sin la respuesta guardada (se quitó): la vuelta se pinta sin la cita. No para el reporte.
-            else if (!isObj(answers[round.answer])) issues.warn(tw, `there is no saved answer for "${round.answer}": shown without what was said`);
-            if (round.date !== undefined && (!isStr(round.date) || !LOCAL_ISO_RE.test(round.date))) issues.err(tw, 'date must be local time as YYYY-MM-DDTHH:MM');
-          });
-        }
+        checkThread(p.thread, p.id, w, issues, answers);
         if (p.resolved !== undefined) {
           if (!isStrList(p.resolved)) issues.err(w, 'resolved: a list of item ids');
           else for (const id of p.resolved) if (!items.get(id)?.resolved) issues.err(w, `resolved: "${id}" is not a resolved item`);
@@ -322,6 +350,7 @@ function validateToday(today, report, dir, issues, answers) {
       });
     }
   }
+  checkReview(today.review, items, new Set((Array.isArray(today.points) ? today.points : []).filter(isObj).map((p) => p.id)), issues, answers);
   checkLines(today.in_progress, 'today.in_progress', issues, ['n', 'text', 'short', 'item']);
   // El punto del reporte que se está haciendo, para enlazar a lo que pide.
   (Array.isArray(today.in_progress) ? today.in_progress : []).forEach((line, i) => {
@@ -378,6 +407,7 @@ function todayWithDefaults(today) {
     blocker: t.blocker || null,
     plan: { title: plan.title || 'Plan de hoy', steps: plan.steps.map((s) => ({ ...s, status: s.status || 'todo' })) },
     points: t.points || [],
+    review: t.review || [],
     in_progress: t.in_progress || [],
     decided: t.decided || [],
     parked: t.parked || [],
@@ -385,7 +415,8 @@ function todayWithDefaults(today) {
   };
 }
 
-// id → { text, options } de cada pregunta que se puede contestar: los puntos pendientes y los de hoy.
+// id → { text, options } de cada pregunta que se puede contestar: los puntos pendientes, los de hoy y el
+// visto bueno de lo terminado.
 // Lee sólo lo que necesita para guardar una respuesta: no exige que el reporte entero valide.
 export function readQuestions(dir) {
   const out = new Map();
@@ -396,6 +427,8 @@ export function readQuestions(dir) {
   if (existsSync(todayFile)) {
     const today = readJson(todayFile);
     for (const p of Array.isArray(today?.points) ? today.points : []) if (isObj(p)) add(p.id, p.question);
+    const titles = new Map((Array.isArray(report?.items) ? report.items : []).filter(isObj).map((it) => [it.id, it.title]));
+    for (const r of Array.isArray(today?.review) ? today.review : []) if (isObj(r) && titles.has(r.item)) add(reviewId(r), { text: `¿Está bien cómo quedó «${titles.get(r.item)}»?`, options: REVIEW_OPTIONS });
   }
   return out;
 }

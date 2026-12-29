@@ -31,7 +31,7 @@ done it moves to "Resueltos" with the screen before and after, what was done and
 |---|---|
 | Inicio | The day at a glance: what blocks the work, the questions waiting for you, the plan, what is in progress |
 | Plan de hoy | The steps of the day: done, in progress or pending |
-| Tareas | What is open right now, one part at a time in tabs: to decide (each point with its question, and the questions that go inside an item), in progress, decided, parked, done |
+| Tareas | What is open right now, one part at a time in tabs: to decide (each point with its question, and the questions that go inside an item), to review (what is finished and waits for your go-ahead), in progress, decided, parked, done |
 | Resumen | On top, a summary: the report's intro and a table with how many items each group has in each status, whose numbers lead to them. Scrolling down lands on the list: every item as a card across the width, in tabs by status with their counts (open, closed or waiting, deferred, someone else's, resolved, all; and to answer, while something waits), filters by group and kind, and a search box. Ten per section and a button for the rest. A card folds to one line (kind, title, group, reference, id); what you fold is remembered, and the tab and the group go in the address |
 
 When the report says which project it is about (`project` in `report.json`), "Tareas › En marcha" lists, under the tasks, the
@@ -44,6 +44,10 @@ on and marks it, and the page shows where it is ("Enviado, sin leer", "Pasado al
 and the reply if there is one. What you are writing survives a reload. If the agent finishes before
 the note is passed on, it stays under "Para la revisión"; the ones that were passed on stay under
 "Tus comentarios", with the reply, until you remove them.
+
+What Claude finishes waits for you in "Por revisar": each piece of work in one line that opens to what was asked, what
+was done, and the screen before and after. "Está bien" or "Hay que cambiar algo"; nothing is pushed until you say it
+is right.
 
 The pages reload by themselves when Claude changes the data or adds a capture. If you are in the
 middle of writing an answer, they tell you instead of reloading. The interface is in Spanish for now.
