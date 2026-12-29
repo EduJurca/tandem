@@ -291,7 +291,7 @@ function homePage({ report, today }) {
 ${blocker(today)}
 <div class="home">
 <section class="panel"><h2>Esperan tu respuesta: <span data-unanswered>${today.points.length}</span></h2>
-<ul>${questions}</ul><p data-all-answered${today.points.length ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html">Contestar en Tratando →</a></section>
+<ul>${questions}</ul><p data-all-answered${today.points.length ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html#decide">Contestar en Tratando →</a></section>
 <section class="panel"><h2>${esc(today.plan.title)}: ${done} de ${steps.length} pasos hechos</h2>
 ${stepList ? `<ul>${stepList}</ul>` : '<p>Sin plan por ahora.</p>'}<a class="go" href="plan.html">Ver el plan →</a></section>
 <section class="panel"><h2>En marcha</h2><ul data-agents hidden></ul>${doing ? `<ul>${doing}</ul>` : '<p data-nothing-running>Nada ahora mismo.</p>'}
@@ -356,6 +356,7 @@ function nowPage({ dir, report, today }) {
     ? '<table class="done-table"><thead><tr><th scope="col">Nº</th><th scope="col">Grupo</th><th scope="col">Qué</th><th scope="col"></th></tr></thead>'
       + `<tbody>${rows}</tbody></table>`
     : '<p class="empty-state">Nada todavía.</p>';
+  const counts = { decide: today.points.length, 'in-progress': today.in_progress.length, decided: today.decided.length, parked: today.parked.length, done: resolved.length };
   return `<main class="wrap">
 <header class="page-head">
 <h1>Tratando</h1>
@@ -363,16 +364,21 @@ function nowPage({ dir, report, today }) {
 <p class="no-server" id="no-server" hidden>Las respuestas no se pueden guardar: la página se ha abierto sin su servidor.</p>
 </header>
 ${blocker(today)}
-<section><h2>Para decidir</h2>
+<nav class="tabs" aria-label="Partes de Tratando">${NOW_PARTS.map(([key, label]) => `<a href="#${key}" data-tab="${key}">${esc(key === 'done' ? today.done.title : label)} `
+    + `<span${key === 'in-progress' ? ` data-running-count data-lines="${today.in_progress.length}"` : ''}>${counts[key]}</span></a>`).join('')}</nav>
+<section data-part="decide">
 ${today.points.map((p) => point(p, dir, items)).join('\n') || '<p class="empty-state">Nada por decidir ahora.</p>'}
 </section>
-<section id="in-progress"><h2>En marcha</h2><p class="sub">Decidido y haciéndose ahora. Los agentes que están trabajando salen y se quitan solos.</p>
-<ul class="plain-list" data-agents hidden></ul>${today.in_progress.length ? lines(today.in_progress) : '<p class="empty-state" data-nothing-running>Nada ahora mismo.</p>'}</section>
-<section><h2>Decidido, sin nada que hacer</h2>${lines(today.decided)}</section>
-<section><h2>Aparcado</h2><p class="sub">No se toca hasta que se diga.</p>${lines(today.parked)}</section>
-<section><h2>${esc(today.done.title)} (${resolved.length})</h2><p class="sub">${today.done.sub ? `${esc(today.done.sub)} ` : ''}Cada fila lleva a su caja de «Resueltos» en Pendientes, con la pantalla de antes y la de ahora.</p>${table}</section>
+<section data-part="in-progress" hidden><p class="sub">Decidido y haciéndose ahora. Los agentes que están trabajando salen y se quitan solos.</p>
+<ul class="plain-list agents" data-agents="boxes" hidden></ul>${today.in_progress.length ? lines(today.in_progress) : '<p class="empty-state" data-nothing-running>Nada ahora mismo.</p>'}</section>
+<section data-part="decided" hidden><p class="sub">Decidido, sin nada que hacer.</p>${lines(today.decided)}</section>
+<section data-part="parked" hidden><p class="sub">No se toca hasta que se diga.</p>${lines(today.parked)}</section>
+<section data-part="done" hidden><p class="sub">${today.done.sub ? `${esc(today.done.sub)} ` : ''}Cada fila lleva a su caja de «Resueltos» en Pendientes, con la pantalla de antes y la de ahora.</p>${table}</section>
 </main>`;
 }
+
+// «Tratando» va en pestañas, una parte cada vez: su clave (la del enlace, now.html#clave) y su rótulo.
+export const NOW_PARTS = [['decide', 'Para decidir'], ['in-progress', 'En marcha'], ['decided', 'Decidido'], ['parked', 'Aparcado'], ['done', 'Hecho']];
 
 // La barra de arriba, con el apartado actual marcado y cuántas preguntas de hoy faltan por contestar.
 function menu(current, today) {

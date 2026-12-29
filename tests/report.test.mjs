@@ -89,6 +89,8 @@ process.stdout.write('[report model]\n');
   ok('an unknown step status is rejected', has(errorsOf(minimal(), { plan: { steps: [{ title: 'Paso', status: 'en marcha' }] } }), 'done, doing, todo'));
   ok('a quoted paragraph can be marked as the team\'s reply', errorsOf(minimal({ task: { asks: 'a', change: 'b', quote: ['pide', { text: 'hecho', reply: true }] } })).length === 0);
   ok('a quoted paragraph without text is rejected', has(errorsOf(minimal({ task: { asks: 'a', change: 'b', quote: [{ reply: true }] } })), 'task.quote'));
+  const tab = exampleToday(); tab.points[1].id = 'done';
+  ok('a point cannot be named like a tab of the page', has(errorsOf(example(), tab), 'name of a tab'));
   const lost = exampleToday(); lost.points[0].item = 'nope';
   ok('a point can only show an item of the report', has(errorsOf(example(), lost), 'not an item of the report'));
   const clash = exampleToday(); clash.points[0].id = 'fac-01';
@@ -125,7 +127,7 @@ const AGENTS_ENV = { CLAUDE_CONFIG_DIR: join(TMP, 'claude') };
   const found = workingAgents([PROJECT], { env: AGENTS_ENV, now: Date.now() });
   ok('the project folder maps to its sessions folder', sessionsDirOf('/Users/x/Mi proyecto', AGENTS_ENV).endsWith('-Users-x-Mi-proyecto'));
   ok('working agents are listed oldest first, with their description', found.map((a) => a.what).join('|') === 'Capturar las pantallas|Agente sin descripción|Revisar las remesas');
-  ok('each one says since when', found[0].since === '2027-01-01T10:00:00Z');
+  ok('each one says since when, and its last sign of life', found[0].since === '2027-01-01T10:00:00Z' && !Number.isNaN(Date.parse(found[0].last)));
   ok('since when is its own task, not what it inherited from the session that launched it', found[2].since === '2027-01-01T10:05:00Z');
   ok('only the description comes out, not what was asked', !JSON.stringify(found).includes('encargo'));
   ok('a finished agent and a half-written file are left out', !found.some((a) => a.what === 'Ya terminó') && found.length === 3);
@@ -160,6 +162,8 @@ process.stdout.write('[report render]\n');
   ok('a point shows its item: the source, the screen before with its date, the link to the card',
     /id="t-sufijo"[\s\S]*Lo que dice la fuente, tal cual[\s\S]*La pantalla antes del cambio \(\d\d\/\d\d\/\d{4}\)[\s\S]*items\.html#fac-02[\s\S]*id="t-subir"/.test(linked));
   rmSync(join(dir, 'captures', 'fac-02.png'));
+  ok('Tratando goes in tabs, one part at a time', (linked.match(/<section data-part="[a-z-]+" hidden>/g) || []).length === 4 && linked.includes('<a href="#in-progress" data-tab="in-progress">En marcha <span data-running-count data-lines="1">1</span></a>'));
+  ok('the index links straight to the tab', pages['index.html'].includes('href="now.html#in-progress"') && pages['index.html'].includes('href="now.html#decide"'));
   ok('first write: four files', writeSite(dir, pages).length === 4);
   ok('second write: nothing changes', writeSite(dir, pages).length === 0);
 

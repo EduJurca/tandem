@@ -29,6 +29,8 @@ export const STATUSES = { open: 'Abiertas', closed: 'Cerradas o a la espera', de
 export const STATUS_CHIP = { closed: 'Cerrada', deferred: 'Aplazada', other: 'La lleva otro' };
 export const STEP_STATES = { done: 'Hecho', doing: 'En marcha', todo: 'Pendiente' };
 
+// Las pestañas de «Tratando» se abren por su nombre en la dirección: un punto no puede llamarse igual.
+export const NOW_PART_KEYS = ['decide', 'in-progress', 'decided', 'parked', 'done'];
 export const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const IMAGE_RE = /\.(png|jpe?g|webp|gif)$/i;
 const SAFE_PATH_RE = /^captures\/[A-Za-z0-9._/-]+$/;
@@ -265,6 +267,7 @@ function validateToday(today, report, dir, issues) {
         if (p.item !== undefined && !items.has(p.item)) issues.err(w, `item: "${p.item}" is not an item of the report`);
         if (!isStr(p.id) || !ID_RE.test(p.id)) issues.err(w, 'id: lowercase letters, digits and hyphens');
         else if (seen.has(p.id) || items.has(p.id)) issues.err(w, 'id is repeated (points and items share one space)');
+        else if (NOW_PART_KEYS.includes(p.id)) issues.err(w, `id "${p.id}" is the name of a tab of the page: use another`);
         else seen.add(p.id);
         for (const k of ['group', 'title', 'now', 'proposal']) if (!isStr(p[k])) issues.err(w, `${k} is required`);
         if (p.question === undefined) issues.err(w, 'question is required: a point is something to decide');

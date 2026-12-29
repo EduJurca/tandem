@@ -209,12 +209,34 @@ try {
   await go(`${url}index.html`);
   await until(() => evaluate(`document.querySelector('.panel [data-agents] li')?.textContent`), 'the working agent to show on the index', 10000);
   ok('index: a working agent shows with what it does and how long', /^Agente:Capturar las pantallas · lleva [34] min$/.test(await evaluate(`document.querySelector('.panel [data-agents] li').textContent`)));
-  await go(`${url}now.html`);
-  await until(() => evaluate(`!document.querySelector('#in-progress [data-agents]').hidden`), 'the working agent to show in Tratando', 10000);
-  ok('now: the agent is listed in "En marcha" too', await evaluate(`document.querySelector('#in-progress [data-agents] li').textContent.includes('Capturar las pantallas')`));
+  await go(`${url}now.html#in-progress`);
+  const running = `section[data-part="in-progress"]`;
+  await until(() => evaluate(`!document.querySelector('${running} [data-agents]').hidden`), 'the working agent to show in Tratando', 10000);
+  ok('now: the agent has its own box: what, when it started, how long, last sign', /^Capturar las pantallasEmpezó a las \d+:\d\d · lleva [34] min · última señal hace \d+ (s|min)$/.test(await evaluate(`document.querySelector('${running} [data-agents] li').textContent`)));
+  ok('now: the tab counts the live agents too', await evaluate(`document.querySelector('[data-tab="in-progress"] span').textContent`) === '2');
   writeFileSync(join(subagents, 'agent-x1.meta.json'), JSON.stringify({ description: 'Capturar las pantallas', finished: true }));
-  await until(() => evaluate(`document.querySelector('#in-progress [data-agents]').hidden`), 'the finished agent to go away', 10000);
-  ok('now: the agent goes away when it finishes', true);
+  await until(() => evaluate(`document.querySelector('${running} [data-agents]').hidden`), 'the finished agent to go away', 10000);
+  ok('now: the agent goes away when it finishes, and the count with it', await evaluate(`document.querySelector('[data-tab="in-progress"] span').textContent`) === '1');
+
+  // Tratando en pestañas: una parte cada vez, por la dirección; atrás funciona.
+  const visibleParts = () => evaluate(`[...document.querySelectorAll('section[data-part]:not([hidden])')].map((s) => s.dataset.part).join()`);
+  ok('now: only the part named in the address shows', await visibleParts() === 'in-progress' && await evaluate(`document.querySelector('.tabs [aria-current]').dataset.tab`) === 'in-progress');
+  await evaluate(`document.querySelector('[data-tab="parked"]').click()`);
+  await until(async () => await visibleParts() === 'parked', 'the tab to change');
+  await evaluate(`history.back()`);
+  await until(async () => await visibleParts() === 'in-progress', 'back to bring the previous tab');
+  ok('now: a tab opens its part and back returns to the one before', true);
+  await go(`${url}now.html`);
+  ok('now: with nothing in the address, "Para decidir"', await visibleParts() === 'decide');
+  await evaluate(`location.hash = '#in-progress'`);
+  await until(async () => await visibleParts() === 'in-progress', 'the address to open its tab');
+  await evaluate(`location.hash = '#t-sufijo'`);
+  await until(async () => await visibleParts() === 'decide', 'a link to a point to open its tab');
+  ok('now: a link to a point opens the tab that holds it', true);
+  await go(`${url}index.html`);
+  await evaluate(`document.querySelector('.panel a[href="now.html#in-progress"]').click()`);
+  await until(async () => (await evaluate(`document.documentElement.dataset.page`)) === 'now' && await visibleParts() === 'in-progress', 'the index link to land on its tab');
+  ok('index: "Ver cómo va cada uno" lands on the "En marcha" tab', true);
 
   // Al día sola: cambia el dato, la página se rehace y recarga.
   await go(`${url}items.html`);

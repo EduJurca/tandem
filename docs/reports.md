@@ -27,12 +27,12 @@ done it moves to "Resueltos" with the screen before and after, what was done and
 |---|---|
 | Inicio | The day at a glance: what blocks the work, the questions waiting for you, the plan, what is in progress |
 | Plan de hoy | The steps of the day: done, in progress or pending |
-| Tratando | What is open right now, each point with its question |
+| Tratando | What is open right now, one part at a time in tabs: to decide (each point with its question), in progress, decided, parked, done |
 | Pendientes | Every item as a card across the width. A bar of views with their counts (to answer, open, without a capture, unchecked, resolved), filters by group, kind and status, and a search box; the numbers of the summary table filter too. A card folds to one line (kind, title, group, reference, id); what you fold is remembered |
 
 When the report says which project it is about (`project` in `report.json`), "En marcha" lists the
-Claude Code agents working there at that moment — only their short description and how long they have
-been running — and removes them when they finish.
+Claude Code agents working there at that moment — only their short description, when they started, how
+long they have been running and their last sign of life — and removes them when they finish.
 
 The pages reload by themselves when Claude changes the data or adds a capture. If you are in the
 middle of writing an answer, they tell you instead of reloading. The interface is in Spanish for now.

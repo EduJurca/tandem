@@ -113,7 +113,9 @@ reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
 - **Inicio** (`index.html`): the day at a glance.
 - **Plan de hoy** (`plan.html`) and **Tratando** (`now.html`): from the optional `today.json` — what
   blocks the work, the plan's steps, the points to decide now (each one a question), what is in
-  progress, decided or parked.
+  progress, decided or parked. Tratando shows one part at a time, in tabs with their counts; link to
+  one with `now.html#decide`, `#in-progress`, `#decided`, `#parked` or `#done`, or to a point with
+  `now.html#<id>`.
 - **Pendientes** (`items.html`): every item as a card, the resolved ones on top. A bar of views (to
   answer, open, without a capture, unchecked, resolved), filters by group, kind and status, a search box.
 

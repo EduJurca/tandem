@@ -319,21 +319,54 @@
     p.textContent = message ? 'Los datos del reporte tienen un error y la página no se ha rehecho: ' + message : '';
   }
   // Los agentes que están trabajando, en cada lista [data-agents]: qué hace cada uno y cuánto lleva.
+  // En «Tratando» cada uno va en su caja, con cuándo empezó y su última señal.
+  function ago(iso) {
+    var seconds = Math.max(0, Math.floor((Date.now() - new Date(iso)) / 1000));
+    return seconds < 60 ? seconds + ' s' : Math.floor(seconds / 60) + ' min';
+  }
   function paintAgents(list) {
     document.querySelectorAll('[data-agents]').forEach(function (ul) {
+      var boxes = ul.dataset.agents === 'boxes';
       ul.textContent = '';
       list.forEach(function (agent) {
         var li = document.createElement('li'), b = document.createElement('b');
-        var minutes = Math.floor((Date.now() - new Date(agent.since)) / 60000);
-        b.textContent = 'Agente:';
-        li.appendChild(b);
-        li.appendChild(document.createTextNode(agent.what + (minutes >= 1 ? ' · lleva ' + minutes + ' min' : minutes === 0 ? ' · acaba de empezar' : '')));
+        var start = new Date(agent.since), minutes = Math.floor((Date.now() - start) / 60000);
+        var running = isNaN(minutes) ? '' : minutes >= 1 ? 'lleva ' + minutes + ' min' : 'acaba de empezar';
+        if (boxes) {
+          var detail = document.createElement('span');
+          b.textContent = agent.what;
+          detail.textContent = [isNaN(minutes) ? '' : 'Empezó a las ' + start.getHours() + ':' + pad(start.getMinutes()), running,
+            agent.last ? 'última señal hace ' + ago(agent.last) : ''].filter(Boolean).join(' · ');
+          li.appendChild(b); li.appendChild(detail);
+        } else {
+          b.textContent = 'Agente:';
+          li.appendChild(b); li.appendChild(document.createTextNode(agent.what + (running ? ' · ' + running : '')));
+        }
         ul.appendChild(li);
       });
       ul.hidden = !list.length;
     });
     document.querySelectorAll('[data-nothing-running]').forEach(function (p) { p.hidden = list.length > 0; });
+    // El número de la pestaña «En marcha» cuenta también los agentes en vivo.
+    document.querySelectorAll('[data-running-count]').forEach(function (s) { s.textContent = Number(s.dataset.lines) + list.length; });
   }
+
+  // ----- «Tratando» en pestañas: una parte cada vez. La dirección dice cuál (now.html#in-progress), así
+  // que el botón de atrás funciona; un enlace a un punto abre la pestaña que lo contiene y baja hasta él.
+  var tabs = [].slice.call(document.querySelectorAll('.tabs [data-tab]'));
+  function showPart() {
+    var hash = location.hash.slice(1), part = 'decide', target = null;
+    if (tabs.some(function (a) { return a.dataset.tab === hash; })) part = hash;
+    else if (hash && (target = document.getElementById(hash)) && target.closest('section[data-part]')) part = target.closest('section[data-part]').dataset.part;
+    else target = null;
+    document.querySelectorAll('section[data-part]').forEach(function (s) { s.hidden = s.dataset.part !== part; });
+    tabs.forEach(function (a) {
+      if (a.dataset.tab === part) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+    });
+    if (target) target.scrollIntoView({ block: 'start' });
+  }
+  if (tabs.length) { window.addEventListener('hashchange', showPart); showPart(); }
+
   function look() {
     if (document.hidden) return;
     fetch('api/state', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
