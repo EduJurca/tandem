@@ -226,10 +226,10 @@ function itemsPage({ dir, report }) {
   const partly = resolved.filter((it) => it.resolved.remaining).length;
   const withQuestion = pending.filter((it) => it.question).length;
   const byStatus = countBy(pending, (it) => it.status);
-  // Los números de Grupo y Tipo cuentan lo que esos filtros enseñan: las pendientes y los resueltos.
-  // El de Estado, sólo las pendientes: con un estado elegido los resueltos no salen.
+  // Cada número cuenta lo que su filtro enseña. Grupo: las pendientes y los resueltos. Tipo y Estado,
+  // sólo las pendientes: un resuelto conserva el tipo que tenía, pero ya no le falta nada.
   const byGroup = countBy(items, (it) => it.group);
-  const byKind = countBy(items, (it) => it.kind);
+  const byKind = countBy(pending, (it) => it.kind);
   const changes = pending.filter((it) => it.kind !== 'decide');
   const decide = pending.filter((it) => it.kind === 'decide');
   const inGroups = (list) => groups.map((g) => groupSection(g, list.filter((it) => it.group === g), dir)).join('');
@@ -274,7 +274,6 @@ ${summaryTable(report)}
 <div class="row line"><p id="count" aria-live="polite"></p><span class="active" id="active"></span><button type="button" id="clear" hidden>Quitar filtros</button><span class="folds"><button type="button" id="fold-all">Plegar todas</button><button type="button" id="unfold-all">Desplegar todas</button></span></div>
 </div></nav>
 <main class="wrap">
-${resolvedSection}
 <section id="changes" class="sec">
 ${sectionHead('Lo que hay que cambiar', '«Falta»: no está en el código. «A medias»: está una parte. «Se da por hecho»: la fuente dice que está y no lo está del todo. «Sin verificar»: no se ha podido leer el código.')}
 ${inGroups(changes)}
@@ -283,6 +282,7 @@ ${inGroups(changes)}
 ${sectionHead('Hay que decidir', 'Lo que espera una respuesta antes de poder hacerse. Cada una lleva su pregunta para contestar aquí mismo, o lo que ya se decidió.')}
 ${inGroups(decide)}
 </section>
+${resolvedSection}
 <footer class="page-foot">
 <p>${items.length} ${items.length === 1 ? 'punto' : 'puntos'}: ${pending.length} ${pending.length === 1 ? 'pendiente' : 'pendientes'} y ${resolved.length} ${resolved.length === 1 ? 'resuelto' : 'resueltos'} (${partly} en parte) · ${withShot} con captura de hoy.</p>
 </footer>
@@ -444,7 +444,7 @@ ${today.points.length || itemQuestions(report).length ? '<p class="empty-state" 
 </section>
 <section data-part="in-progress" hidden><p class="sub">Decidido y haciéndose ahora. Los agentes que están trabajando salen y se quitan solos. Con «Añadir Comentario» les dejas una aclaración o un detalle: se la pasa la sesión que los lanzó.</p>
 <ul class="plain-list agents" data-agents="boxes" hidden></ul>${running}
-<div class="notes-review" data-answered-notes hidden><h3>Tus comentarios</h3><p class="sub">Los de las últimas 24 horas a quien ya ha terminado, con lo que se te contestó.</p><ul class="plain-list agents"></ul></div>
+<div class="notes-review" data-answered-notes hidden><h3>Tus comentarios</h3><p class="sub">Lo que escribiste a quien ya ha terminado, con su contestación. Se queda aquí hasta que lo quites. Lo último, arriba.</p><ul class="plain-list agents"></ul></div>
 <div class="notes-review" data-review hidden><h3>Para la revisión</h3><p class="sub">Notas que no llegaron a pasarse: quien las iba a recibir terminó antes.</p><ul class="plain-list agents"></ul></div></section>
 <section data-part="decided" hidden><p class="sub">Decidido, sin nada que hacer. Lo último, arriba.</p>
 <ul class="plain-list waiting-session" data-answered-waiting hidden></ul>${decided}</section>

@@ -127,7 +127,8 @@ reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
   one part at a time, in tabs with their counts; link to
   one with `now.html#decide`, `#in-progress`, `#decided`, `#parked` or `#done`, or to a point with
   `now.html#<id>`.
-- **Pendientes** (`items.html`): every item as a card, the resolved ones on top. A bar of views (to
+- **Pendientes** (`items.html`): every item as a card, the resolved ones last, ten per section and the
+  rest behind a button (with more than ten in all, they come folded). A bar of views (to
   answer, open, without a capture, unchecked, resolved), filters by group, kind and status, a search box.
 
 ## Notes to the agents
@@ -147,7 +148,9 @@ that launched the agent passes them on**:
    `--status done` (with a `--reply` if there is something to tell).
 3. A note for a line of `in_progress` is for whoever carries that line: you. Same marks.
 4. Reply even when there is little to tell: it is how the person knows the note arrived. When the agent
-   finishes, its box goes away and the note stays with its reply under "Tus comentarios" for a day.
+   finishes, its box goes away and the note stays with its reply under "Tus comentarios" until the person
+   removes it ("Quitar" only takes it out of sight: `--all` still prints it, with `hidden`). A new
+   `--reply` brings it back.
 5. If the agent finished before the note was passed on, the page keeps it under "Para la revisión".
    Take it into account when you review that agent's work, then mark it `done` with a reply.
 

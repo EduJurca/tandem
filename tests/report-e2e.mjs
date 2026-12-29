@@ -162,7 +162,8 @@ try {
   ok('items: removing the answer empties answers.json', !JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8')).answers['fis-01']);
 
   // Las secciones: cada una con su cabecera en banda y cuántas hay a la vista; con un grupo elegido, sin su subtítulo.
-  ok('items: each section has its band, with how many are in sight', await evaluate(`[...document.querySelectorAll('main > section.sec:not([hidden])')].every((sec) => { const head = sec.querySelector('.sec-head'); return getComputedStyle(head).position === 'sticky' && sec.querySelector('[data-sec-n]').textContent === '· ' + sec.querySelectorAll('.card:not([hidden]),.resolved:not([hidden])').length && head.offsetWidth > 1200; })`));
+  ok('items: each section has its band, with how many are in sight', await evaluate(`[...document.querySelectorAll('main > section.sec:not([hidden])')].every((sec) => { const head = sec.querySelector('.sec-head'); return getComputedStyle(head).position === 'sticky' && sec.querySelector('[data-sec-n]').textContent === '· ' + sec.querySelectorAll('.card:not([hidden]),.resolved:not([hidden])').length && head.getBoundingClientRect().left === 0 && head.offsetWidth === document.documentElement.clientWidth; })`));
+  ok('items: white page, grey boxes; views and selects are equally tall', await evaluate(`(() => { const bg = (s) => getComputedStyle(document.querySelector(s)).backgroundColor, h = (s) => document.querySelector(s).offsetHeight; return bg('body') === 'rgb(255, 255, 255)' && bg('.card') === 'rgb(243, 244, 246)' && bg('.resolved') === 'rgb(243, 244, 246)' && h('.filters [data-view]') === 34 && h('.filters select') === 34 && h('#search') === 34; })()`));
   ok('items: the number of a group in the filter counts what the filter shows', await evaluate(`[...document.querySelector('select[data-filter="group"]').options].slice(1).every((o) => o.textContent === o.value + ' (' + (document.querySelectorAll('.card[data-group="' + o.value + '"], .resolved:not(.partly)[data-group="' + o.value + '"]').length) + ')')`));
   await evaluate(`(() => { const s = document.querySelector('select[data-filter="group"]'); s.value = s.options[1].value; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   ok('items: with one group chosen, its subtitle is not repeated', await evaluate(`[...document.querySelectorAll('.group:not([hidden]) h3')].every((h) => h.hidden) && document.querySelectorAll('.group:not([hidden])').length > 0`));
@@ -323,15 +324,23 @@ try {
   ok('now: a note the agent never got stays under «Para la revisión», and counts', await evaluate(`(() => { const r = document.querySelector('${running} [data-review]'); return r.querySelector('li b').textContent === 'Capturar las pantallas' && r.querySelector('.note-text').textContent === 'Y los colores del pie' && r.querySelectorAll('li').length === 1 && document.querySelector('[data-tab="in-progress"] span').textContent === '2'; })()`));
   const kept = `${running} [data-answered-notes]`;
   ok('now: the note that was passed on stays with its reply under «Tus comentarios», and does not count', await evaluate(`(() => { const k = document.querySelector('${kept}'); return !k.hidden && k.querySelectorAll('li').length === 1 && k.querySelector('li b').textContent === 'Capturar las pantallas' && k.querySelector('.note-text').textContent === 'Revisa también los bordes' && k.querySelector('.note-reply').textContent.endsWith('Lo miro al acabar la tabla.') && getComputedStyle(k.querySelector('.note-reply')).whiteSpace.startsWith('pre-line'); })()`));
-  // La última arriba, y pasado un día ya no sale.
+  // La última arriba, y se quedan por antiguas que sean hasta que la persona las quita.
   const notesFile = join(dir, 'messages.json');
   const stamp = (hours) => localIso(new Date(Date.now() - hours * 3600000));
   const withOld = JSON.parse(readFileSync(notesFile, 'utf8'));
   const old = (id, hours) => ({ id, agent: { id: 'x0', what: `Hace ${hours} h` }, line: null, text: 'x', date: stamp(hours), status: 'done', delivered: stamp(hours), done: stamp(hours) });
   withOld.messages.unshift(old('m-00000001', 25), old('m-00000002', 23));
   writeFileSync(notesFile, JSON.stringify(withOld));
-  await until(() => evaluate(`document.querySelectorAll('${kept} li').length === 2`), 'the older note to show', 10000);
-  ok('now: «Tus comentarios» keeps one day, the latest on top', await evaluate(`[...document.querySelectorAll('${kept} li b')].map((b) => b.textContent).join('|')`) === 'Capturar las pantallas|Hace 23 h');
+  await until(() => evaluate(`document.querySelectorAll('${kept} li').length === 3`), 'the older notes to show', 10000);
+  ok('now: «Tus comentarios» keeps them however old, the latest on top', await evaluate(`[...document.querySelectorAll('${kept} li b')].map((b) => b.textContent).join('|')`) === 'Capturar las pantallas|Hace 23 h|Hace 25 h');
+  await evaluate(`document.querySelectorAll('${kept} li')[2].querySelector('.dismiss').click()`);
+  await until(() => evaluate(`document.querySelectorAll('${kept} li').length === 2`), 'the removed comment to go');
+  ok('now: «Quitar» takes a comment out of sight, not out of the file', !!readMessages(dir).find((m) => m.id === 'm-00000001').hidden && await evaluate(`!document.querySelector('${kept}').textContent.includes('Hace 25 h')`));
+  const beforeReload = loaded;
+  await evaluate(`location.reload()`).catch(() => {});
+  await until(() => loaded > beforeReload, 'the page to load again');
+  await until(() => evaluate(`document.querySelectorAll('${kept} li').length === 2`).catch(() => false), 'the comments to come back after a reload', 10000);
+  ok('now: and it does not come back on reload', await evaluate(`!document.querySelector('${kept}').textContent.includes('Hace 25 h')`));
   withOld.messages = withOld.messages.filter((m) => !m.id.startsWith('m-0000000'));
   writeFileSync(notesFile, JSON.stringify(withOld));
   await until(() => evaluate(`document.querySelectorAll('${kept} li').length === 1`), 'the older notes to go', 10000);
@@ -392,6 +401,55 @@ try {
   writeFileSync(reportFile, JSON.stringify(report, null, 2));
   await until(() => evaluate(`document.querySelector('h1').textContent === 'Pendientes con otro título'`), 'the page to reload with the new title', 10000);
   ok('items: the page reloads by itself when the data changes', true);
+
+  // Un reporte largo: diez por apartado y el resto detrás de un botón; plegadas de entrada.
+  const full = { ...report, title: 'Reporte largo', groups: ['Uno', 'Dos'], items: [] };
+  const many = (prefix, n, extra) => { for (let i = 1; i <= n; i++) full.items.push({ id: `${prefix}-${String(i).padStart(2, '0')}`, group: i <= 10 ? 'Uno' : 'Dos', title: `Punto ${prefix} ${i}`, kind: 'missing', task: { asks: 'a', change: 'b' }, check: { files: ['x.js'], found: 'c' }, ...extra }); };
+  many('pte', 23, {}); many('dec', 12, { kind: 'decide', check: undefined, note: 'n' });
+  many('res', 14, { resolved: { date: '02/01/2027', done: 'd', checked: 'e', captures: [] } });
+  // (sin lo de hoy, que nombra tarjetas del ejemplo)
+  const keptToday = readFileSync(todayFile, 'utf8');
+  rmSync(todayFile);
+  writeFileSync(reportFile, JSON.stringify(full, null, 2));
+  await until(() => evaluate(`document.querySelector('h1').textContent === 'Reporte largo'`), 'the long report to load', 10000);
+  const inSight = (sec) => evaluate(`[...document.querySelectorAll('#${sec} .card, #${sec} .resolved')].filter((c) => c.offsetHeight > 0).length`);
+  const moreText = (sec) => evaluate(`(() => { const b = document.querySelector('#${sec} .more'); return b.hidden ? '' : b.textContent; })()`);
+  const choose = (name, value) => evaluate(`(() => { const s = document.querySelector('select[data-filter="${name}"]'); s.value = '${value}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  ok('long: ten per section and a button with the rest; one or two over are shown', await inSight('changes') === 10 && await moreText('changes') === 'Ver 13 más' && await inSight('decide') === 12 && await moreText('decide') === '' && await inSight('resolved') === 10 && await moreText('resolved') === 'Ver 4 más');
+  ok('long: the section and the bar say how many there are, not how many are in sight', await evaluate(`document.querySelector('#changes [data-sec-n]').textContent`) === '· 23' && await evaluate(`document.querySelector('#count').textContent`) === '35 pendientes y 14 resueltos.');
+  ok('long: a group with all its cards behind the button waits with them', await evaluate(`[...document.querySelectorAll('#changes .group')].map((g) => g.offsetHeight > 0).join()`) === 'true,false');
+  ok('long: they come folded', await evaluate(`[...document.querySelectorAll('.card, .resolved')].every((c) => c.classList.contains('folded'))`));
+  await evaluate(`document.querySelector('#changes .more').click()`);
+  ok('long: the button shows the rest, and offers to go back', await inSight('changes') === 23 && await moreText('changes') === 'Ver sólo las 10 primeras');
+  await choose('kind', 'missing');
+  ok('long: a kind leaves the resolved ones out, its number says the same, and the filter starts again from ten', await inSight('resolved') === 0 && await inSight('changes') === 10
+    && await evaluate(`document.querySelector('select[data-filter="kind"] option[value="missing"]').textContent`) === 'Falta (23)' && await evaluate(`document.querySelector('#count').textContent`) === '23 de 35 pendientes.');
+  await evaluate(`document.querySelector('[data-view="resolved"]').click()`);
+  ok('long: «Resueltos» drops the kind, which means nothing there', await evaluate(`document.querySelector('select[data-filter="kind"]').value`) === '' && await inSight('resolved') === 10 && await inSight('changes') === 0 && await evaluate(`document.querySelector('#count').textContent`) === '14 resueltos.');
+  await choose('kind', 'missing');
+  ok('long: choosing a kind from «Resueltos» goes back to everything', await evaluate(`document.querySelector('[data-view="all"]').getAttribute('aria-pressed')`) === 'true' && await inSight('changes') === 10);
+  await evaluate(`document.querySelector('#clear').click(); location.hash = '#pte-23'`);
+  await until(() => evaluate(`document.querySelector('#pte-23').offsetHeight > 50`), 'a link to a card behind the button to show it');
+  ok('long: a link to a card behind the button opens its section and unfolds the card', await inSight('changes') === 23 && await evaluate(`(() => { const r = document.querySelector('#pte-23').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; })()`));
+  await evaluate(`document.querySelector('#pte-02 .top').click()`);
+  await go(`${url}items.html`);
+  ok('long: only what was unfolded by hand is remembered, not what a link opened', await evaluate(`!document.querySelector('#pte-02').classList.contains('folded') && document.querySelector('#pte-23').classList.contains('folded') && document.querySelector('#pte-01').classList.contains('folded')`));
+  // En «Tareas», lo mismo en las listas que crecen; una lista corta sale entera y sin botón.
+  const lineOf = (n) => ({ n, text: `Línea ${n}` });
+  writeFileSync(todayFile, JSON.stringify({ decided: Array.from({ length: 16 }, (_, i) => lineOf(i + 1)), parked: Array.from({ length: 12 }, (_, i) => lineOf(i + 1)), in_progress: Array.from({ length: 14 }, (_, i) => lineOf(i + 1)) }));
+  await until(async () => { await sleep(200); return readFileSync(join(dir, 'site', 'now.html'), 'utf8').includes('Línea 16'); }, 'the long lists to be written', 10000);
+  const rowsOf = async (part, rows) => {
+    await go(`${url}now.html?${part}#${part}`);
+    return evaluate(`(() => { const s = document.querySelector('section[data-part="${part}"]'), b = s.querySelector('.more'); return [...s.querySelectorAll('${rows}')].filter((r) => r.offsetHeight > 0).length + '|' + (b ? b.textContent : ''); })()`);
+  };
+  ok('long: «Decidido» shows ten and a button', await rowsOf('decided', 'li') === '10|Ver 6 más');
+  await evaluate(`document.querySelector('section[data-part="decided"] .more').click()`);
+  ok('long: the button shows them all, and goes back', await evaluate(`[...document.querySelectorAll('section[data-part="decided"] li')].every((r) => r.hidden || r.offsetHeight > 0) && document.querySelector('section[data-part="decided"] .more').textContent === 'Ver sólo los 10 primeros'`));
+  ok('long: «Hecho» too; two over, or what is in progress, come whole', await rowsOf('done', 'tbody tr') === '10|Ver 4 más' && await rowsOf('parked', 'li') === '12|' && await rowsOf('in-progress', 'li[data-line]') === '14|');
+  await go(`${url}items.html`);
+  writeFileSync(reportFile, JSON.stringify(report, null, 2));
+  writeFileSync(todayFile, keptToday);
+  await until(() => evaluate(`document.querySelector('h1').textContent === 'Pendientes con otro título'`), 'the example to come back', 10000);
 
   // Datos rotos: la página lo dice y se queda como estaba.
   writeFileSync(reportFile, '{');

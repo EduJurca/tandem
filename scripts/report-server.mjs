@@ -14,7 +14,8 @@
 //   DELETE /api/answers?id=<id>   quita la respuesta
 //   GET    /api/messages          { messages: [...] }: las notas a los agentes (report-messages.mjs)
 //   POST   /api/messages          guarda { agent: { id, what } | line: { n, text }, text }
-//   DELETE /api/messages?id=<id>  quita una nota que aún no se ha pasado
+//   DELETE /api/messages?id=<id>  quita una nota que aún no se ha pasado; con &hide=1, aparta de la
+//                                 vista una que ya se pasó
 
 import { createReadStream, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -229,7 +230,7 @@ export function createReportServer(dir, { port = DEFAULT_PORT, watchMs = 1000, l
       if (req.method === 'DELETE') {
         const id = url.searchParams.get('id');
         if (!id) throw new Rejection(400, 'Falta el id de la nota.');
-        removeMessage(dir, id);
+        removeMessage(dir, id, { hide: url.searchParams.get('hide') === '1' });
         json(res, 200, { removed: id });
         return;
       }
