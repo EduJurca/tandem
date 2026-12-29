@@ -131,6 +131,7 @@ function checkItem(item, i, report, dir, seen, issues) {
 
   if (!isStr(item.id) || !ID_RE.test(item.id)) issues.err(where, 'id: lowercase letters, digits and hyphens (fac-01)');
   else if (seen.has(item.id)) issues.err(where, 'id is repeated');
+  else if (NOW_PART_KEYS.includes(item.id)) issues.err(where, `id "${item.id}" is the name of a tab of the page: use another`);
   else seen.add(item.id);
   if (!isStr(item.title)) issues.err(where, 'title is required');
   if (!Array.isArray(report.groups) || !report.groups.includes(item.group)) issues.err(where, `group "${item.group}" is not in groups`);

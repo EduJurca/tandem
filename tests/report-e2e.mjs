@@ -181,13 +181,22 @@ try {
 
   // Tratando: contestar baja el número de la barra.
   await go(`${url}now.html`);
-  ok('now: two questions wait', await evaluate(`document.querySelector('.menu .badge').textContent`) === '2');
+  ok('now: three questions wait: two points and the one of a card', await evaluate(`document.querySelector('.menu .badge').textContent`) === '3' && await evaluate(`document.querySelector('[data-tab="decide"] span').textContent`) === '3');
   await evaluate(`(() => { const f = document.querySelector('#t-subir form.q'); f.querySelector('input[value="1"]').click(); f.requestSubmit(); })()`);
   await until(() => evaluate(`document.querySelector('#t-subir').classList.contains('is-answered')`), 'the point to be answered');
-  ok('now: the badge goes down to one', await evaluate(`document.querySelector('.menu .badge').textContent`) === '1');
+  ok('now: the badge goes down to two', await evaluate(`document.querySelector('.menu .badge').textContent`) === '2');
+  // La pregunta de una tarjeta se contesta también aquí, y vale para su tarjeta.
+  await evaluate(`(() => { const f = document.querySelector('#fis-01 form.q'); f.querySelector('input[value="1"]').click(); f.requestSubmit(); })()`);
+  await until(() => evaluate(`document.querySelector('#fis-01').classList.contains('is-answered')`), 'the card\'s question to be answered from Tratando');
+  ok('now: the question of a card is answered here', JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8')).answers['fis-01'].option === 1 && await evaluate(`document.querySelector('.menu .badge').textContent`) === '1');
+  await go(`${url}items.html`);
+  ok('items: and its card shows it answered', await evaluate(`document.querySelector('#fis-01').classList.contains('is-answered') && document.querySelector('.progress [data-answered]').textContent === 'Contestadas 1 de 1'`));
+  await evaluate(`(() => { const f = document.querySelector('#fis-01 form.q'); f.querySelector('.edit').click(); f.querySelector('.remove').click(); })()`);
+  await until(() => evaluate(`!document.querySelector('#fis-01').classList.contains('is-answered')`), 'the answer to be removed again');
+  await go(`${url}now.html`);
   ok('now: the answered point stays whole', await evaluate(`!document.querySelector('#t-subir form.q').classList.contains('collapsed')`));
   await go(`${url}index.html`);
-  ok('index: only the unanswered question is listed', await evaluate(`[...document.querySelectorAll('[data-question]:not([hidden])')].map((l) => l.dataset.question).join()`) === 't-sufijo');
+  ok('index: only the unanswered questions are listed, the card\'s too', await evaluate(`[...document.querySelectorAll('[data-question]:not([hidden])')].map((l) => l.dataset.question).join()`) === 't-sufijo,fis-01');
 
   // Volver a preguntar: lo nuevo va marcado hasta que se contesta la pregunta nueva.
   const todayFile = join(dir, 'today.json');

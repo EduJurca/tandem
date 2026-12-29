@@ -65,6 +65,7 @@ process.stdout.write('[report model]\n');
   ok('"unchecked" cannot carry a check', has(errorsOf(minimal({ check: { files: ['a.vue'] } })), 'cannot carry a check'));
   ok('"decide" needs a question or a note', has(errorsOf(minimal({ kind: 'decide' })), 'needs a question'));
   ok('"decide" with a note is valid', errorsOf(minimal({ kind: 'decide', note: 'Decidido: no.' })).length === 0);
+  ok('an item cannot be named like a tab of the page', has(errorsOf(minimal({ id: 'done' })), 'name of a tab'));
   ok('an unknown kind names the valid ones', has(errorsOf(minimal({ kind: 'falta' })), 'missing, partial'));
 
   const q = (options) => minimal({ kind: 'decide', question: { text: '¿?', options } });
@@ -195,7 +196,11 @@ process.stdout.write('[report render]\n');
   rmSync(join(dir, 'today.json'));
   const alone = renderSite(loadReport(dir));
   ok('without today.json the four pages are still there', Object.keys(alone).length === 4 && alone['plan.html'].includes('Sin plan por ahora.'));
-  ok('without points the badge is hidden', alone['index.html'].includes('data-unanswered title="Preguntas sin contestar" hidden>0<'));
+  ok('without points, the question of a card still counts on the bar and on the index', alone['index.html'].includes('data-unanswered title="Preguntas sin contestar">1<') && alone['index.html'].includes('<li data-question="fis-01"><a href="now.html#fis-01">'));
+  ok('the question of a card is in Tratando too, with the same id', /<section data-part="decide">\s*<article class="point" id="fis-01">[\s\S]*<form class="q" data-id="fis-01"/.test(alone['now.html']) && alone['now.html'].includes('<a href="#decide" data-tab="decide">Para decidir <span>1</span></a>'));
+  const noQuestions = example(); noQuestions.items = noQuestions.items.filter((it) => !it.question);
+  writeFileSync(join(dir, 'report.json'), JSON.stringify(noQuestions));
+  ok('with no question anywhere the badge is hidden', renderSite(loadReport(dir))['index.html'].includes('data-unanswered title="Preguntas sin contestar" hidden>0<'));
 }
 
 // ----- el servidor -----
