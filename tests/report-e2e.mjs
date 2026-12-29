@@ -28,7 +28,10 @@ await testInBrowser('report e2e', async ({ ok, url, dir, report, reportFile, tod
   await go(`${url}items.html?view=all`);
   ok('items: with a tab in the address it opens on the list', await at() === 'list');
   ok('items: five pending cards and one resolved box', await evaluate(`document.querySelectorAll('.card').length + '/' + document.querySelectorAll('.resolved').length`) === '5/1');
-  ok('items: the card with a capture shows it', await evaluate(`!!document.querySelector('#fac-01.has-shot .shot.today img') && document.querySelector('#fac-01 .shot.today img').naturalWidth > 0`));
+  ok('items: the card with a capture shows it', await evaluate(`!!document.querySelector('#fac-01 .shot.today img') && document.querySelector('#fac-01 .shot.today img').naturalWidth > 0`));
+  const layout = (id, below) => evaluate(`(() => { const box = document.querySelector('${id}'), r = (n) => n.getBoundingClientRect(), cols = [...box.querySelectorAll('dl > div')].map(r), b = r(box); return cols.length === 3 && cols.every((c) => c.top === cols[0].top) && cols[2].right > b.right - 30 && [...box.querySelectorAll('${below}')].every((s) => r(s).top >= Math.max(...cols.map((c) => c.bottom))); })()`);
+  ok('items: the three facts of a card go on top across the width, and its capture under them', await layout('#fac-01', '.shot'));
+  ok('items: a resolved box is laid out the same, with before and after under it', await layout('#r_fac-02', '.before-after'));
   ok('items: the check against the code is on the card', await evaluate(`document.querySelector('#fac-01 dl').textContent.includes('Verificado en el código') && document.querySelector('#fac-01 .files').textContent.includes('Invoices.vue')`));
   ok('items: an unchecked item says so', await evaluate(`document.querySelector('#lab-01 dd.unverified') !== null`));
   ok('items: before the answer, 0 of 1', await evaluate(`document.querySelector('.progress [data-answered]').textContent`) === 'Falta 1 por contestar');
@@ -145,7 +148,7 @@ await testInBrowser('report e2e', async ({ ok, url, dir, report, reportFile, tod
   // Un resuelto también se pliega: una línea con su estado, su título y su id; un enlace a él lo despliega.
   const fullHeight = await evaluate(`document.querySelector('#r_fac-02').offsetHeight`);
   await evaluate(`document.querySelector('#r_fac-02 .top').click()`);
-  ok('items: a folded resolved box is one line and keeps what identifies it', await evaluate(`(() => { const c = document.querySelector('#r_fac-02'); return c.classList.contains('folded') && c.offsetHeight < 50 && c.querySelector('.before-after').offsetHeight === 0 && ['.res-state', 'h4', '.grp', '.id'].every((s) => c.querySelector(s).offsetHeight > 0); })()`) && fullHeight > 150);
+  ok('items: a folded resolved box is one line and keeps what identifies it', await evaluate(`(() => { const c = document.querySelector('#r_fac-02'); return c.classList.contains('folded') && c.offsetHeight < 50 && c.querySelector('.body').offsetHeight === 0 && ['.res-state', 'h4', '.grp', '.id'].every((s) => c.querySelector(s).offsetHeight > 0); })()`) && fullHeight > 150);
   await evaluate(`location.hash = '#r_fac-02'`);
   await until(() => evaluate(`!document.querySelector('#r_fac-02').classList.contains('folded')`), 'a link to a folded resolved box to unfold it');
   ok('items: a link to a folded resolved box unfolds it', await evaluate(`document.querySelector('#r_fac-02').offsetHeight`) === fullHeight);
