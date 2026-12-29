@@ -87,7 +87,9 @@ function card(item, dir) {
   const today = todayShot(dir, id);
   // Arriba, lo que identifica a la tarjeta: es lo único que queda a la vista cuando se pliega.
   const tags = [
-    `<span class="kind k-${item.kind}">${esc(KINDS[item.kind])}</span>`,
+    // «Hay que decidir» sólo mientras falta decidir: en una tarjeta cerrada o aplazada engañaría, y
+    // ya contestada la quita la página.
+    item.kind === 'decide' && item.status !== 'open' ? '' : `<span class="kind k-${item.kind}">${esc(KINDS[item.kind])}</span>`,
     item.status !== 'open' ? `<span class="status status-${item.status}">${esc(STATUS_CHIP[item.status])}</span>` : '',
     partly ? '<span class="res-state partly">Resuelto en parte</span>' : '',
     q ? '<span class="answered" hidden>Contestada</span>' : '',
@@ -204,8 +206,12 @@ function filterSelect(name, label, options) {
 
 function groupSection(title, items, dir) {
   if (!items.length) return '';
-  return `<section class="group"><h3>${esc(title)} <span class="n" data-n></span></h3><div class="grid">${items.map((it) => card(it, dir)).join('\n')}</div></section>`;
+  return `<section class="group"><h3 class="grp-head">${esc(title)} <span class="n" data-n></span></h3><div class="grid">${items.map((it) => card(it, dir)).join('\n')}</div></section>`;
 }
+
+// La cabecera de una sección de «Pendientes»: una banda con el título, cuántas hay a la vista (lo pone
+// la página) y qué son. Va pegada a sus tarjetas y se queda fija mientras se baja por ellas.
+const sectionHead = (title, text) => `<header class="sec-head"><h2>${esc(title)} <span class="n" data-sec-n></span></h2><p>${esc(text)}</p></header>`;
 
 function sourceLine(source) {
   if (!source) return '';
@@ -220,8 +226,10 @@ function itemsPage({ dir, report }) {
   const partly = resolved.filter((it) => it.resolved.remaining).length;
   const withQuestion = pending.filter((it) => it.question).length;
   const byStatus = countBy(pending, (it) => it.status);
-  const byGroup = countBy(pending, (it) => it.group);
-  const byKind = countBy(pending, (it) => it.kind);
+  // Los números de Grupo y Tipo cuentan lo que esos filtros enseñan: las pendientes y los resueltos.
+  // El de Estado, sólo las pendientes: con un estado elegido los resueltos no salen.
+  const byGroup = countBy(items, (it) => it.group);
+  const byKind = countBy(items, (it) => it.kind);
   const changes = pending.filter((it) => it.kind !== 'decide');
   const decide = pending.filter((it) => it.kind === 'decide');
   const inGroups = (list) => groups.map((g) => groupSection(g, list.filter((it) => it.group === g), dir)).join('');
@@ -230,8 +238,8 @@ function itemsPage({ dir, report }) {
   if (resolved.length) {
     let sub = `${resolved.length - partly} del todo`;
     if (partly) sub += ` y ${partly} en parte: ${partly === 1 ? 'esa sigue' : 'esas siguen'} también entre las pendientes, con lo que queda`;
-    sub += '. Cada caja enseña cómo estaba y cómo se ve ahora; las capturas se amplían al pulsarlas.';
-    resolvedSection = `<section id="resolved"><h2>Resueltos (${resolved.length} de ${items.length})</h2><p class="sub">${esc(sub)}</p>`
+    sub += '. Cada caja enseña cómo estaba y cómo se ve ahora.';
+    resolvedSection = `<section id="resolved" class="sec">${sectionHead('Resueltos', sub)}`
       + `<div class="resolved-list">${resolved.map((it) => resolvedBox(it, dir)).join('\n')}</div></section>`;
   }
   const views = viewButton('all', 'Todo', pending.length)
@@ -254,10 +262,8 @@ ${sourceLine(report.source)}
 ${report.intro ? `<p class="lead">${esc(report.intro)}</p>` : ''}
 ${summaryTable(report)}
 <p class="counts">${countsSentence(report)}${resolved.length ? ' <a href="#resolved">Ver los resueltos</a>' : ''}</p>
-<div class="progress">
-<strong data-answered>Contestadas 0 de ${withQuestion}</strong>
-<span class="bar" aria-hidden="true"><span id="bar"></span></span>
-<span class="txt">${withQuestion} ${withQuestion === 1 ? 'tarjeta lleva' : 'tarjetas llevan'} una pregunta. Se contesta en la propia tarjeta: se marca una opción, se matiza si hace falta y «Guardar». Se puede cambiar cuando se quiera; las respuestas se quedan en este equipo.</span>
+<div class="progress" data-missing-box${withQuestion ? '' : ' hidden'}>
+<strong data-answered>${withQuestion === 1 ? 'Falta 1 por contestar' : `Faltan ${withQuestion} por contestar`}</strong>
 <button type="button" id="go-unanswered">Ver las que faltan</button>
 </div>
 <p class="no-server" id="no-server" hidden>Las respuestas no se pueden guardar: la página se ha abierto sin su servidor.</p>
@@ -265,18 +271,16 @@ ${summaryTable(report)}
 </div>
 <nav class="filters" aria-label="Vistas y filtros"><div class="wrap">
 <div class="row"><span class="views">${views}</span><span class="tools">${selects}<input type="search" id="search" placeholder="Buscar…" aria-label="Buscar en las tarjetas"></span></div>
-<div class="row line"><p id="count" aria-live="polite"></p><span class="active" id="active"></span><button type="button" id="clear" hidden>Quitar filtros</button><span class="folds"><button type="button" id="fold-all">Plegar todas</button><button type="button" id="unfold-all">Desplegar todas</button></span><span class="answered-count" data-answered>Contestadas 0 de ${withQuestion}</span></div>
+<div class="row line"><p id="count" aria-live="polite"></p><span class="active" id="active"></span><button type="button" id="clear" hidden>Quitar filtros</button><span class="folds"><button type="button" id="fold-all">Plegar todas</button><button type="button" id="unfold-all">Desplegar todas</button></span></div>
 </div></nav>
 <main class="wrap">
 ${resolvedSection}
-<section id="changes">
-<h2>Cambios</h2>
-<p class="sub">«Falta»: no está en el código. «A medias»: está una parte. «Se da por hecho»: la fuente dice que está y no lo está del todo. «Sin verificar»: no se ha podido leer el código.</p>
+<section id="changes" class="sec">
+${sectionHead('Lo que hay que cambiar', '«Falta»: no está en el código. «A medias»: está una parte. «Se da por hecho»: la fuente dice que está y no lo está del todo. «Sin verificar»: no se ha podido leer el código.')}
 ${inGroups(changes)}
 </section>
-<section id="decide">
-<h2>Hay que decidir</h2>
-<p class="sub">Lo que espera una respuesta antes de poder hacerse. Cada una lleva su pregunta para contestar aquí mismo, o lo que ya se decidió.</p>
+<section id="decide" class="sec">
+${sectionHead('Hay que decidir', 'Lo que espera una respuesta antes de poder hacerse. Cada una lleva su pregunta para contestar aquí mismo, o lo que ya se decidió.')}
 ${inGroups(decide)}
 </section>
 <footer class="page-foot">
@@ -309,7 +313,7 @@ function homePage({ report, today }) {
 ${blocker(today)}
 <div class="home">
 <section class="panel"><h2>Esperan tu respuesta: <span data-unanswered>${waiting}</span></h2>
-<ul>${questions}</ul><p data-all-answered${waiting ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html#decide">Contestar en Tratando →</a></section>
+<ul>${questions}</ul><p data-all-answered${waiting ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html#decide" data-go-answer${waiting ? '' : ' hidden'}>Contestar en Tratando →</a><a class="go" href="now.html#in-progress" data-go-running${waiting ? ' hidden' : ''}>Ver lo que está en marcha →</a></section>
 <section class="panel"><h2>${esc(today.plan.title)}: ${done} de ${steps.length} pasos hechos</h2>
 ${stepList ? `<ul>${stepList}</ul>` : '<p>Sin plan por ahora.</p>'}<a class="go" href="plan.html">Ver el plan →</a></section>
 <section class="panel"><h2>En marcha</h2><ul data-agents hidden></ul>${doing ? `<ul>${doing}</ul>` : '<p data-nothing-running>Nada ahora mismo.</p>'}
@@ -384,8 +388,9 @@ function point(p, dir, items, answers) {
 }
 
 // La pregunta de una tarjeta, en «Tratando»: lo que pide, su fuente y su captura, y la misma pregunta
-// (mismo id: contestarla aquí o en su tarjeta es lo mismo). Sólo mientras espera respuesta: ya
-// contestada, el guion de la página la quita de aquí (`data-from-item`) y se queda en su tarjeta.
+// (mismo id: contestarla aquí o en su tarjeta es lo mismo). Como los puntos de hoy, sólo mientras
+// espera respuesta: ya contestada, el guion de la página la quita de «Para decidir». Un punto de hoy
+// pasa entonces a «Decidido» como contestado; ésta (`data-from-item`) se queda en su tarjeta.
 function itemPoint(item, dir) {
   return `<article class="point" id="${esc(item.id)}" data-from-item${item.clarification ? ` data-clarified="${esc(item.clarification.date)}"` : ''}>`
     + `<header class="head"><span class="grp">${esc(item.group)}</span><span class="kind k-${item.kind}">${esc(KINDS[item.kind])}</span>`
@@ -417,7 +422,7 @@ function nowPage({ dir, report, today, answers }) {
   const decided = today.decided.length
     ? `<ul class="plain-list">${[...today.decided].reverse().map((a) => `<li>${hasN(a.n) ? `<b>nº ${esc(a.n)}</b>` : ''}${esc(a.text)}`
       + (a.answer && answers[a.answer] ? `<span class="you-said">Dijiste, el ${shortWhen(answers[a.answer].date)}: ${esc(said(answers[a.answer]))}</span>` : '') + '</li>').join('')}</ul>`
-    : '<p class="empty-state">Nada.</p>';
+    : '<p class="empty-state" data-nothing-decided>Nada.</p>';
   // Lo escrito a mano en «En marcha»: cada línea se reconoce por su texto, para dejarle notas.
   const running = today.in_progress.length
     ? `<ul class="plain-list">${today.in_progress.map((a) => `<li data-line="${esc(a.text)}"${hasN(a.n) ? ` data-n="${esc(a.n)}"` : ''}>${hasN(a.n) ? `<b>nº ${esc(a.n)}</b>` : ''}${esc(a.text)}</li>`).join('')}</ul>`
@@ -432,15 +437,16 @@ function nowPage({ dir, report, today, answers }) {
 </header>
 ${blocker(today)}
 <nav class="tabs" aria-label="Partes de Tratando">${NOW_PARTS.map(([key, label]) => `<a href="#${key}" data-tab="${key}">${esc(key === 'done' ? today.done.title : label)} `
-    + `<span${key === 'in-progress' ? ` data-running-count data-lines="${today.in_progress.length}"` : key === 'decide' ? ' data-unanswered' : ''}>${counts[key]}</span></a>`).join('')}</nav>
+    + `<span${key === 'in-progress' ? ` data-running-count data-lines="${today.in_progress.length}"` : key === 'decide' ? ' data-unanswered' : key === 'decided' ? ` data-decided-count data-lines="${today.decided.length}"` : ''}>${counts[key]}</span></a>`).join('')}</nav>
 <section data-part="decide">
 ${[...today.points.map((p) => point(p, dir, items, answers)), ...itemQuestions(report).map((it) => itemPoint(it, dir))].join('\n') || '<p class="empty-state">Nada por decidir ahora.</p>'}
-${!today.points.length && itemQuestions(report).length ? '<p class="empty-state" data-nothing-to-decide hidden>Nada por decidir ahora.</p>' : ''}
+${today.points.length || itemQuestions(report).length ? '<p class="empty-state" data-nothing-to-decide hidden>Nada por decidir ahora.</p>' : ''}
 </section>
 <section data-part="in-progress" hidden><p class="sub">Decidido y haciéndose ahora. Los agentes que están trabajando salen y se quitan solos. Con «Decirle algo» les dejas una aclaración o un detalle: se la pasa la sesión que los lanzó.</p>
 <ul class="plain-list agents" data-agents="boxes" hidden></ul>${running}
 <div class="notes-review" data-review hidden><h3>Para la revisión</h3><p class="sub">Notas que no llegaron a pasarse: quien las iba a recibir terminó antes.</p><ul class="plain-list agents"></ul></div></section>
-<section data-part="decided" hidden><p class="sub">Decidido, sin nada que hacer. Lo último, arriba.</p>${decided}</section>
+<section data-part="decided" hidden><p class="sub">Decidido, sin nada que hacer. Lo último, arriba.</p>
+<ul class="plain-list waiting-session" data-answered-waiting hidden></ul>${decided}</section>
 <section data-part="parked" hidden><p class="sub">No se toca hasta que se diga.</p>${lines(today.parked)}</section>
 <section data-part="done" hidden><p class="sub">${today.done.sub ? `${esc(today.done.sub)} ` : ''}Cada fila lleva a su caja de «Resueltos» en Pendientes, con la pantalla de antes y la de ahora.</p>${table}</section>
 </main>`;

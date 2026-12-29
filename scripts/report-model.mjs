@@ -221,7 +221,12 @@ function checkItem(item, i, report, dir, seen, issues) {
 
 function validateReport(report, dir, issues) {
   if (!isObj(report)) { issues.err('report.json', 'must be an object'); return; }
-  unknownKeys(report, ['title', 'intro', 'source', 'project', 'groups', 'items'], 'report.json', issues);
+  // De un reporte a otro sólo cambian los grupos. Los tipos, los estados y las vistas son los mismos
+  // en todos: intentar definirlos en los datos es un error, no una clave que se ignora.
+  for (const k of ['kinds', 'statuses', 'views', 'filters', 'tags']) {
+    if (report[k] !== undefined) issues.err('report.json', `"${k}" cannot be set by a report: kinds, statuses and views are the same in every report; only "groups" is the report's own`);
+  }
+  unknownKeys(report, ['title', 'intro', 'source', 'project', 'groups', 'items', 'kinds', 'statuses', 'views', 'filters', 'tags'], 'report.json', issues);
   if (report.project !== undefined && !projectsOf(report).length) {
     issues.err('report.json', 'project: the absolute path of the project the report is about (or a list of them)');
   }

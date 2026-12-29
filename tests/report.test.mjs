@@ -67,6 +67,7 @@ process.stdout.write('[report model]\n');
   ok('"unchecked" cannot carry a check', has(errorsOf(minimal({ check: { files: ['a.vue'] } })), 'cannot carry a check'));
   ok('"decide" needs a question or a note', has(errorsOf(minimal({ kind: 'decide' })), 'needs a question'));
   ok('"decide" with a note is valid', errorsOf(minimal({ kind: 'decide', note: 'Decidido: no.' })).length === 0);
+  ok('a report cannot define its own kinds, statuses or views: only its groups', ['kinds', 'statuses', 'views', 'filters', 'tags'].every((k) => has(errorsOf({ ...example(), [k]: ['x'] }), `"${k}" cannot be set by a report`)));
   ok('an item cannot be named like a tab of the page', has(errorsOf(minimal({ id: 'done' })), 'name of a tab'));
   ok('an unknown kind names the valid ones', has(errorsOf(minimal({ kind: 'falta' })), 'missing, partial'));
 
@@ -229,10 +230,13 @@ process.stdout.write('[report render]\n');
   ok('without today.json the four pages are still there', Object.keys(alone).length === 4 && alone['plan.html'].includes('Sin plan por ahora.'));
   ok('without points, the question of a card still counts on the bar and on the index', alone['index.html'].includes('data-unanswered title="Preguntas sin contestar">1<') && alone['index.html'].includes('<li data-question="fis-01"><a href="now.html#fis-01">'));
   ok('the question of a card is in Tratando too, with the same id', /<section data-part="decide">\s*<article class="point" id="fis-01" data-from-item>[\s\S]*<form class="q" data-id="fis-01"/.test(alone['now.html']) && alone['now.html'].includes('<a href="#decide" data-tab="decide">Para decidir <span data-unanswered>1</span></a>'));
-  ok('and the page can say there is nothing left once it is answered', alone['now.html'].includes('<p class="empty-state" data-nothing-to-decide hidden>Nada por decidir ahora.</p>') && !pages['now.html'].includes('<p class="empty-state" data-nothing-to-decide'));
+  ok('and the page can say there is nothing left once it is answered', alone['now.html'].includes('<p class="empty-state" data-nothing-to-decide hidden>Nada por decidir ahora.</p>') && pages['now.html'].includes('<p class="empty-state" data-nothing-to-decide hidden>'));
+  ok('Decidido has a place for what was answered and not picked up yet, and its tab can count it', pages['now.html'].includes('<ul class="plain-list waiting-session" data-answered-waiting hidden></ul>') && /data-tab="decided">Decidido <span data-decided-count data-lines="\d+">/.test(pages['now.html']));
+  ok('the index sends to answer only when something waits', pages['index.html'].includes('data-go-answer>Contestar en Tratando →</a><a class="go" href="now.html#in-progress" data-go-running hidden>'));
   const noQuestions = example(); noQuestions.items = noQuestions.items.filter((it) => !it.question);
   writeFileSync(join(dir, 'report.json'), JSON.stringify(noQuestions));
   ok('with no question anywhere the badge is hidden', renderSite(loadReport(dir))['index.html'].includes('data-unanswered title="Preguntas sin contestar" hidden>0<'));
+  ok('and the index sends to what is in progress, not to answer', renderSite(loadReport(dir))['index.html'].includes('data-go-answer hidden>Contestar en Tratando →</a><a class="go" href="now.html#in-progress" data-go-running>Ver lo que está en marcha →</a>'));
 }
 
 // ----- el servidor -----

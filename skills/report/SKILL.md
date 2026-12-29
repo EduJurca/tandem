@@ -52,6 +52,9 @@ tidying it up, and name the message in `task.ref`. They recognise their own word
 `tandem-report check <report>` enforces them and prints, item by item, what is wrong:
 
 - The report has a `title`, its `groups` and at least one item.
+- **Only the groups are the report's own**: take them from the sections of the source itself. The kinds,
+  the statuses and the views of "Pendientes" are the same in every report: do not invent or rename them
+  per report (`check` rejects `kinds`, `statuses`, `views`, `filters` or `tags` in the data).
 - Every item has an `id` (lowercase, digits, hyphens: `fac-01`), a `group` from the list, a `title`, a
   `kind`, and its task: `task.asks` and `task.change`.
 - `missing`, `partial` and `claimed` name the files that were read.
@@ -116,8 +119,11 @@ reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
 - **Plan de hoy** (`plan.html`) and **Tratando** (`now.html`): from the optional `today.json` — what
   blocks the work, the plan's steps, the points to decide now (each one a question), what is in
   progress, decided or parked. The questions that go inside an item show there too, under "Para
-  decidir", while they wait for an answer, and count on the index and on the bar: the person answers
-  in either place. Once answered they stay on their card only. Tratando shows
+  decidir", and count on the index and on the bar: the person answers in either place. "Para decidir"
+  only lists what waits for an answer: once answered, a point of `today.json` moves to "Decidido" as
+  "Contestado, a la espera de que lo coja la sesión" (with what was said and a way to change it), and
+  an item's question stays on its card. So read the answers and move each point to `decided` yourself:
+  until then the person sees it as not picked up. Tratando shows
   one part at a time, in tabs with their counts; link to
   one with `now.html#decide`, `#in-progress`, `#decided`, `#parked` or `#done`, or to a point with
   `now.html#<id>`.
