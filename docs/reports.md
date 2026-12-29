@@ -38,7 +38,7 @@ When the report says which project it is about (`project` in `report.json`), "En
 Claude Code agents working there at that moment — only their short description, when they started, how
 long they have been running and their last sign of life — and removes them when they finish.
 
-You can write to an agent while it works: "Decirle algo" under it opens a box for a clarification or
+You can write to an agent while it works: "Añadir Comentario" under it opens a box for a clarification or
 one more detail. The page stores the note; the Claude Code session that launched the agent passes it
 on and marks it, and the page shows where it is ("Enviado, sin leer", "Pasado al agente a las 10:32")
 and the reply if there is one. What you are writing survives a reload. If the agent finishes before

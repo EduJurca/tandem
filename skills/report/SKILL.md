@@ -132,7 +132,7 @@ reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
 
 ## Notes to the agents
 
-On "Tratando › En marcha" the person can write to a working agent ("Decirle algo"): a clarification or
+On "Tratando › En marcha" the person can write to a working agent ("Añadir Comentario"): a clarification or
 one more detail while it works — "when you review the colours, review the borders too". They can also
 leave a note on a line of `in_progress`. The page only stores them, in `messages.json`; **the session
 that launched the agent passes them on**:
