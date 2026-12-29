@@ -164,7 +164,8 @@
     paint();
   }
 
-  // ----- Tarjetas plegables: plegada, una línea con lo que la identifica. Se recuerda por reporte.
+  // ----- Tarjetas y resueltos plegables: plegado, una línea con lo que lo identifica. Se recuerda por reporte.
+  var foldables = [].slice.call(document.querySelectorAll('.card, .resolved'));
   var foldKey = 'report-folded:' + document.title, folded = {};
   try { (JSON.parse(localStorage.getItem(foldKey)) || []).forEach(function (id) { folded[id] = true; }); } catch (_) { /* nada guardado */ }
   function foldCard(card, yes) {
@@ -178,9 +179,9 @@
   // Llegar a una tarjeta por su enlace la despliega.
   function reveal() {
     var target = location.hash ? document.getElementById(location.hash.slice(1)) : null;
-    if (target && target.classList.contains('card') && target.classList.contains('folded')) { foldCard(target, false); saveFolded(); }
+    if (target && target.classList.contains('folded') && foldables.indexOf(target) >= 0) { foldCard(target, false); saveFolded(); }
   }
-  cards.forEach(function (card) {
+  foldables.forEach(function (card) {
     if (folded[card.id]) foldCard(card, true);
     card.querySelector('.top').addEventListener('click', function (ev) {
       if (ev.target.closest('a')) return;
@@ -188,8 +189,8 @@
     });
   });
   if (nav) {
-    document.getElementById('fold-all').addEventListener('click', function () { cards.forEach(function (c) { foldCard(c, true); }); saveFolded(); });
-    document.getElementById('unfold-all').addEventListener('click', function () { cards.forEach(function (c) { foldCard(c, false); }); saveFolded(); });
+    document.getElementById('fold-all').addEventListener('click', function () { foldables.forEach(function (c) { foldCard(c, true); }); saveFolded(); });
+    document.getElementById('unfold-all').addEventListener('click', function () { foldables.forEach(function (c) { foldCard(c, false); }); saveFolded(); });
     window.addEventListener('hashchange', reveal);
     reveal();
   }

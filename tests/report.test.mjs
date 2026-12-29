@@ -3,7 +3,8 @@
 // (report-render), lo que el servidor sirve y a quién (report-server) y el CLI (report.mjs).
 // Sin dependencias: mini-runner. Uso: node tests/report.test.mjs
 
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -103,11 +104,18 @@ process.stdout.write('[report model]\n');
   const again = exampleToday();
   again.points[1] = { ...again.points[1], id: 't-subir-2', thread: [{ answer: 't-subir', reply: 'Subo sólo el front.', date: '2027-01-02T09:40' }] };
   const savedOnce = { 't-subir': { id: 't-subir', question: '¿Subo?', option: 2, option_text: 'Todavía no', text: 'el back no', date: '2027-01-02T09:35:00' } };
-  ok('a round of a thread needs the saved answer it replies to', has(errorsOf(example(), again), 'no saved answer for "t-subir"') && validate(example(), again, TMP, savedOnce).errors.length === 0);
+  const unsaved = validate(example(), again, TMP);
+  ok('a round whose answer is no longer saved is a warning, not an error', unsaved.errors.length === 0 && unsaved.warnings.some((w) => w.includes('no saved answer for "t-subir"')) && validate(example(), again, TMP, savedOnce).warnings.length === 0);
   const sameId = exampleToday(); sameId.points[1].thread = [{ answer: 't-subir', reply: 'x' }];
   ok('the question asked again needs a new id', has(validate(example(), sameId, TMP, savedOnce).errors, 'needs a new id'));
   const said = exampleToday(); said.decided[0].answer = 'nope';
-  ok('a decided line can only quote a saved answer', has(errorsOf(example(), said), 'no saved answer for "nope"'));
+  ok('a decided line quoting an answer that is not saved is a warning', validate(example(), said, TMP).errors.length === 0 && validate(example(), said, TMP).warnings.some((w) => w.includes('no saved answer for "nope"')));
+  // Varias capturas de la fuente, y capturas entre los párrafos.
+  writeFileSync(join(dir, 'captures', 's1.png'), PNG); writeFileSync(join(dir, 'captures', 's2.png'), PNG);
+  ok('capture.source can be a list', validate(minimal({ capture: { source: ['captures/s1.png', 'captures/s2.png'] } }), null, dir).errors.length === 0);
+  ok('each capture of the list must exist', has(validate(minimal({ capture: { source: ['captures/s1.png', 'captures/no.png'] } }), null, dir).errors, 'capture.source[1]'));
+  ok('a capture can sit between the paragraphs of the quote', validate(minimal({ task: { asks: 'a', change: 'b', quote: ['uno', { image: 'captures/s1.png' }, 'dos'] } }), null, dir).errors.length === 0);
+  ok('a capture in the quote must exist too', has(validate(minimal({ task: { asks: 'a', change: 'b', quote: [{ image: 'captures/no.png' }] } }), null, dir).errors, 'quote[0].image'));
 
   writeFileSync(join(dir, 'report.json'), '{');
   const broken = loadReport(dir);
@@ -162,7 +170,8 @@ process.stdout.write('[report render]\n');
   ok('the title is escaped in <title> and <h1>', pages['items.html'].includes('<h1>Título con &quot;comillas&quot; &amp; &lt;b&gt;</h1>'));
   ok('the item with captures/<id>.png shows it', /id="fac-01"[^>]*>/.test(pages['items.html']) && pages['items.html'].includes('class="card has-shot has-side" id="fac-01"'));
   ok('a card with nothing beside it is laid out across the width', /class="card" id="cfg-01"/.test(pages['items.html']));
-  ok('every card can be folded: a button, and what identifies it on top', (pages['items.html'].match(/<div class="top"><button type="button" class="fold"/g) || []).length === 5);
+  ok('every card can be folded: a button, and what identifies it on top', (pages['items.html'].match(/<div class="top"><button type="button" class="fold" aria-expanded="true" aria-label="Plegar o desplegar la tarjeta"/g) || []).length === 5);
+  ok('every resolved box can be folded too', (pages['items.html'].match(/<article class="resolved[^>]*><div class="top"><button type="button" class="fold"/g) || []).length === (pages['items.html'].match(/<article class="resolved/g) || []).length && pages['items.html'].includes('<article class="resolved'));
   ok('every card carries the check against the code or says there was none',
     pages['items.html'].includes('La tabla sólo busca por texto') && pages['items.html'].includes('Sin verificar: no se ha leído el código.'));
   ok('the pages carry no reference to the data files', !/report\.json|answers\.json/.test(pages['items.html'].replace(/<script>[\s\S]*<\/script>/, '')));
@@ -190,7 +199,26 @@ process.stdout.write('[report render]\n');
   ok('decided: the latest on top, with what was said and when', /Último\.<span class="you-said">Dijiste, el 02\/01 a las 9:35: Todavía no · «el back no»<\/span><\/li><li><b>nº 3<\/b>Primero\./.test(threaded['now.html']));
   writeFileSync(join(dir, 'today.json'), JSON.stringify(exampleToday()));
   rmSync(join(dir, 'answers.json'));
+  // Datos de un reporte real: varias capturas de la fuente, en su orden, y una cita cuya respuesta se quitó.
+  for (const name of ['s1.png', 's2.png', 's3.png']) writeFileSync(join(dir, 'captures', name), PNG);
+  const real = example();
+  real.items[0].task.quote = ['Primer párrafo.', { image: 'captures/s1.png' }, 'Segundo párrafo.'];
+  real.items[0].capture = { ...real.items[0].capture, source: ['captures/s2.png', 'captures/s3.png'], steps: 'Entrar por el menú.', mark: 'La cabecera de la tabla.' };
+  writeFileSync(join(dir, 'report.json'), JSON.stringify(real));
+  const cut = exampleToday();
+  cut.points[1] = { ...cut.points[1], id: 't-subir-2', thread: [{ answer: 't-subir', reply: 'Subo sólo el front.' }] };
+  cut.decided = [{ n: 3, text: 'Decidido.', answer: 't-subir' }];
+  writeFileSync(join(dir, 'today.json'), JSON.stringify(cut));
+  const loadedReal = loadReport(dir);
+  const realPages = renderSite(loadedReal);
+  ok('several source captures show, the one in the quote in its place', /Primer párrafo\.<\/p><figure class="shot src">[\s\S]*?captures\/s1\.png[\s\S]*?<p>Segundo párrafo\.<\/p><figure class="shot src">[\s\S]*?captures\/s2\.png[\s\S]*?captures\/s3\.png/.test(realPages['items.html']));
+  ok('how to get to the screen and what to look at are on the card', realPages['items.html'].includes('<b>Cómo llegar:</b> Entrar por el menú.') && realPages['items.html'].includes('<b>Qué mirar:</b> La cabecera de la tabla.'));
+  ok('a quoted answer that was removed does not stop the report', loadedReal.errors.length === 0 && loadedReal.warnings.length === 2
+    && realPages['now.html'].includes('<div class="thread"><div class="me">') && realPages['now.html'].includes('Decidido.</li>'));
+  writeFileSync(join(dir, 'report.json'), JSON.stringify(report));
+  writeFileSync(join(dir, 'today.json'), JSON.stringify(exampleToday()));
   ok('first write: four files', writeSite(dir, pages).length === 4);
+  ok('site/ and its pages are for their owner only', process.platform === 'win32' || ((statSync(join(dir, 'site')).mode & 0o777) === 0o700 && (statSync(join(dir, 'site', 'index.html')).mode & 0o777) === 0o600));
   ok('second write: nothing changes', writeSite(dir, pages).length === 0);
 
   rmSync(join(dir, 'today.json'));
@@ -321,6 +349,12 @@ process.stdout.write('[report cli]\n');
   ok('a path works as well as a name', (await run('check', dir)).code === 0);
   ok('mark-script prints the script that marks a screen', existsSync((await run('mark-script')).out) && (await run('mark-script')).out.endsWith('mark.js'));
   ok('an unknown command fails', (await run('nope')).code === 1);
+  // Con la salida cortada no revienta (EPIPE): `tandem-report answers … | head -1`.
+  if (process.platform !== 'win32') {
+    let piped = '';
+    try { piped = execFileSync('sh', ['-c', `node "${join(ROOT, 'scripts', 'report.mjs')}" answers "${dir}" 2>&1 | head -1`], { encoding: 'utf8', env: process.env }); } catch (e) { piped = `failed: ${e.message}`; }
+    ok('a cut output does not crash the command', piped.trim() === '{');
+  }
 }
 
 rmSync(TMP, { recursive: true, force: true });

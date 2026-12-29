@@ -88,14 +88,15 @@ table.summary{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.
 .top h4{grid-column:1/-1}
 .tags,.meta{display:contents}
 .fold{font:inherit;width:22px;height:22px;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--muted);cursor:pointer;line-height:1}
-.fold::before{content:"▾"}.card.folded .fold::before{content:"▸"}
+.fold::before{content:"▾"}.folded .fold::before{content:"▸"}
 .fold:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-.card.folded{padding:7px 16px}
-.card.folded .body,.card.folded>.foot{display:none!important}
-.card.folded .top{grid-template-columns:auto auto minmax(0,1fr) auto;column-gap:10px}
-.card.folded .head{display:contents}
-.card.folded .tags,.card.folded .meta{display:flex;gap:6px 8px;align-items:center;white-space:nowrap;font-size:.75rem;color:var(--muted)}
-.card.folded .tags{order:1}.card.folded h4{order:2;grid-column:auto;margin:0;font-size:.98rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card.folded .meta{order:3}
+/* Plegado vale igual para una tarjeta y para un resuelto. */
+.card.folded,.resolved.folded{padding:7px 16px}
+.card.folded .body,.card.folded>.foot,.resolved.folded .res-text,.resolved.folded .before-after{display:none!important}
+.folded .top{grid-template-columns:auto auto minmax(0,1fr) auto;column-gap:10px}
+.folded .head{display:contents}
+.folded .tags,.folded .meta{display:flex;gap:6px 8px;align-items:center;white-space:nowrap;font-size:.75rem;color:var(--muted)}
+.folded .tags{order:1}.folded h4{order:2;grid-column:auto;margin:0;font-size:.98rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.folded .meta{order:3}
 .kind,.status,.res-state,.answered,.review{padding:2px 8px;border-radius:999px;font-weight:600}
 .k-missing{background:var(--missing-bg);color:var(--missing-fg)}.k-partial{background:var(--partial-bg);color:var(--partial-fg)}
 .k-claimed{background:var(--claimed-bg);color:var(--claimed-fg)}.k-decide{background:var(--decide-bg);color:var(--decide-fg)}
@@ -189,6 +190,7 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 .resolved{background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--ok-fg);border-radius:10px;padding:12px 16px;display:grid;grid-template-columns:minmax(300px,1fr) minmax(0,1.5fr);column-gap:24px;align-items:start;font-size:.94rem;scroll-margin-top:calc(var(--nav-h,110px) + 12px)}
 .resolved.partly{border-left-color:var(--partial-fg)}
 .resolved .foot{margin-bottom:0}
+.resolved .top{grid-column:1/-1}
 .before-after{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
 .before-after .col{min-width:0}
 .before-after figure{margin:0 0 10px}
@@ -248,5 +250,5 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 .done-table td:first-child{white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
 .done-table a{color:var(--button);font-weight:600;white-space:nowrap}
 
-@media (max-width:900px){.card.has-side .body{display:block}.card.folded .meta .ref{display:none}.resolved{display:block}.before-after{grid-template-columns:1fr;margin-top:12px}.point{display:block}.point .q{margin-top:10px}}
-@media (max-width:520px){.card.folded .meta .grp{display:none}.wrap{padding:0 12px}.data-error{margin:12px 12px 0}table.summary{table-layout:auto}h1{font-size:1.3rem}.filters{position:static}}
+@media (max-width:900px){.card.has-side .body{display:block}.folded .meta .ref{display:none}.resolved{display:block}.before-after{grid-template-columns:1fr;margin-top:12px}.point{display:block}.point .q{margin-top:10px}}
+@media (max-width:520px){.folded .meta .grp{display:none}.wrap{padding:0 12px}.data-error{margin:12px 12px 0}table.summary{table-layout:auto}h1{font-size:1.3rem}.filters{position:static}}

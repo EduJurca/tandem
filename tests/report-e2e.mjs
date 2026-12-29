@@ -171,8 +171,16 @@ try {
   ok('items: a link to a folded card unfolds it', true);
   await evaluate(`document.querySelector('#fold-all').click()`);
   ok('items: fold all, every card one line (with a capture or a question too)', await evaluate(`[...document.querySelectorAll('.card')].every((c) => c.classList.contains('folded') && c.offsetHeight < 50)`));
+  ok('items: fold all folds the resolved ones too, one line each', await evaluate(`[...document.querySelectorAll('.resolved')].every((c) => c.classList.contains('folded') && c.offsetHeight < 50)`));
   await evaluate(`document.querySelector('#unfold-all').click()`);
-  ok('items: unfold all', await evaluate(`document.querySelectorAll('.card.folded').length`) === 0);
+  ok('items: unfold all', await evaluate(`document.querySelectorAll('.folded').length`) === 0);
+  // Un resuelto también se pliega: una línea con su estado, su título y su id; un enlace a él lo despliega.
+  const fullHeight = await evaluate(`document.querySelector('#r_fac-02').offsetHeight`);
+  await evaluate(`document.querySelector('#r_fac-02 .top').click()`);
+  ok('items: a folded resolved box is one line and keeps what identifies it', await evaluate(`(() => { const c = document.querySelector('#r_fac-02'); return c.classList.contains('folded') && c.offsetHeight < 50 && c.querySelector('.before-after').offsetHeight === 0 && ['.res-state', 'h4', '.grp', '.id'].every((s) => c.querySelector(s).offsetHeight > 0); })()`) && fullHeight > 150);
+  await evaluate(`location.hash = '#r_fac-02'`);
+  await until(() => evaluate(`!document.querySelector('#r_fac-02').classList.contains('folded')`), 'a link to a folded resolved box to unfold it');
+  ok('items: a link to a folded resolved box unfolds it', await evaluate(`document.querySelector('#r_fac-02').offsetHeight`) === fullHeight);
   ok('items: a card without a capture uses the whole width', await evaluate(`document.querySelector('#cfg-01').offsetWidth > 1200 && document.querySelector('#cfg-01 dl').offsetWidth > 1000`));
 
   await evaluate(`document.querySelector('#fac-01 .zoom').click()`);

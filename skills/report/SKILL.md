@@ -27,7 +27,8 @@ tidying it up, and name the message in `task.ref`. They recognise their own word
    it as `{ "text": "…", "reply": true }` and the page labels it "Respuesta del equipo". If it says the
    thing is done, read the code: when it is, the item does not go in; when it is not quite, it is `claimed`.
 2. **The related capture** — the screen the task is about. If the source brought a screenshot next to
-   the request, that is the item's `capture.source`. Then take the screen as it is today with tandem's
+   the request, that is the item's `capture.source` (a list when there are several). When it sat
+   between two paragraphs, keep it there: `{ "image": "captures/…" }` in its place in `task.quote`. Then take the screen as it is today with tandem's
    browser and file it as `captures/<id>.png`. Say where it is (`capture.screen`, `capture.route`) and
    how to get there (`capture.steps`).
 3. **The check against the code, when you can read it** — open the code that draws that screen and
@@ -195,7 +196,8 @@ question would show as already answered):
 Each round names the question they answered (`answer`; what they said is read from the saved answers,
 it is not copied) and what you reply. The page shows their answer and, under it, your reply marked
 "Nuevo"; earlier rounds are folded. The point is tagged "Te he contestado" until they answer the new
-question. In `decided`, `"answer": "<id>"` adds what they said and when.
+question. In `decided`, `"answer": "<id>"` adds what they said and when. If a quoted answer is
+removed later, the page shows the round without it and `check` warns.
 
 A step's `status` is `done`, `doing` or `todo` (default). Point ids and item ids share one space.
 A point's `item` is the id of the item the question comes from: under the question the page shows what

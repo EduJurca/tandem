@@ -5,7 +5,8 @@
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { KINDS, STATUSES, STATUS_CHIP, STEP_STATES, isPending, stateOf, todayShot } from './report-model.mjs';
+import { chmodSync } from 'node:fs';
+import { KINDS, STATUSES, STATUS_CHIP, STEP_STATES, isPending, sourcesOf, stateOf, todayShot } from './report-model.mjs';
 
 const ASSETS = join(dirname(fileURLToPath(import.meta.url)), 'report-assets');
 const CSS = readFileSync(join(ASSETS, 'report.css'), 'utf8');
@@ -59,8 +60,14 @@ function clarification(c) {
 
 // La tarea tal como llegó: sus palabras y la captura que traía.
 function quote(item, dir, open) {
-  const parts = (item.task.quote || []).map((p) => (typeof p === 'string' ? `<p>${esc(p)}</p>` : `<p${p.reply ? ' class="reply"' : ''}>${esc(p.text)}</p>`));
-  if (item.capture?.source) parts.push(shot(dir, item.capture.source, 'Captura que acompaña a la tarea en la fuente', { cls: 'src' }));
+  const sourceShot = (rel) => shot(dir, rel, 'Captura que acompaña a la tarea en la fuente', { cls: 'src' });
+  // En el orden del documento: los párrafos y, entre ellos, las capturas que venían ahí.
+  const parts = (item.task.quote || []).map((p) => {
+    if (typeof p === 'string') return `<p>${esc(p)}</p>`;
+    return p.image ? sourceShot(p.image) : `<p${p.reply ? ' class="reply"' : ''}>${esc(p.text)}</p>`;
+  });
+  const own = item.capture?.source;
+  for (const rel of own === undefined ? [] : Array.isArray(own) ? own : [own]) parts.push(sourceShot(rel));
   if (!parts.length) return '';
   return `<details class="quote"${open ? ' open' : ''}><summary>Lo que dice la fuente, tal cual</summary><div class="quote-body">${parts.join('')}</div></details>`;
 }
@@ -98,7 +105,7 @@ function card(item, dir) {
     partly ? `<p class="done-note">Ya hecho el ${esc(partly.date)}: ${esc(partly.done)} <a href="#r_${esc(id)}">Ver antes y ahora</a></p>` : '',
     item.note ? `<p class="note">${esc(item.note)}</p>` : '',
     quote(item, dir, !!q),  // abierto donde hay que contestar: la pregunta se lee con la fuente delante
-    !today && !item.capture?.source ? '<p class="no-shot">Sin captura todavía</p>' : '',
+    !today && !sourcesOf(item).length ? '<p class="no-shot">Sin captura todavía</p>' : '',
   ].join('');
   const right = [
     today ? shot(dir, today, `Así está hoy: ${item.title}`, { cls: 'today', caption: 'Así está hoy · se amplía al pulsarla' }) : '',
@@ -108,6 +115,8 @@ function card(item, dir) {
   const foot = [
     item.capture?.screen ? `<span><b>Pantalla:</b> ${esc(item.capture.screen)}</span>` : '',
     item.capture?.route ? `<span><b>Dirección:</b> <code>${esc(item.capture.route)}</code></span>` : '',
+    item.capture?.steps ? `<span><b>Cómo llegar:</b> ${esc(item.capture.steps)}</span>` : '',
+    item.capture?.mark ? `<span><b>Qué mirar:</b> ${esc(item.capture.mark)}</span>` : '',
   ].join('');
   return `<article class="card${today ? ' has-shot' : ''}${right ? ' has-side' : ''}" id="${esc(id)}" data-group="${esc(item.group)}" data-kind="${item.kind}" data-status="${item.status}"`
     + `${q ? ' data-q' : ''}${item.clarification ? ` data-clarified="${esc(item.clarification.date)}"` : ''}>`
@@ -125,7 +134,7 @@ function resolvedBox(item, dir) {
   const today = todayShot(dir, id);
   let before = '<p class="no-shot">Sin captura de antes</p>';
   if (today) before = shot(dir, today, `Antes: ${item.title}`);
-  else if (item.capture?.source) before = shot(dir, item.capture.source, `Antes (captura de la fuente): ${item.title}`);
+  else if (sourcesOf(item).length) before = shot(dir, sourcesOf(item)[0], `Antes (captura de la fuente): ${item.title}`);
   const n = r.captures.length;
   const after = r.captures.map((rel, i) => shot(dir, rel, `Ahora${n > 1 ? ` (${i + 1} de ${n})` : ''}: ${item.title}`)).join('')
     || '<p class="no-shot">Sin captura: no hay pantalla donde verlo.</p>';
@@ -136,10 +145,13 @@ function resolvedBox(item, dir) {
     `<dt>Comprobado</dt><dd>${esc(r.checked)}</dd>`,
   ].join('');
   return `<article class="resolved${partly ? ' partly' : ''}" id="r_${esc(id)}" data-group="${esc(item.group)}" data-kind="${item.kind}">`
-    + '<div class="res-text"><header class="head">'
-    + `<span class="res-state">${partly ? 'Resuelto en parte' : 'Resuelto'}</span><span class="grp">${esc(item.group)}</span>`
-    + (item.task.ref ? `<span class="ref">${esc(item.task.ref)}</span>` : '') + `<span class="id">${esc(id)}</span></header>`
-    + `<h4>${esc(item.title)}</h4><dl>${rows}</dl>${quote(item, dir, false)}`
+    // Como las tarjetas: arriba lo que lo identifica, y se pliega a una línea.
+    + '<div class="top"><button type="button" class="fold" aria-expanded="true" aria-label="Plegar o desplegar el resuelto"></button>'
+    + `<header class="head"><span class="tags"><span class="res-state">${partly ? 'Resuelto en parte' : 'Resuelto'}</span></span>`
+    + `<span class="meta"><span class="grp">${esc(item.group)}</span>`
+    + (item.task.ref ? `<span class="ref">${esc(item.task.ref)}</span>` : '') + `<span class="id">${esc(id)}</span></span></header>`
+    + `<h4>${esc(item.title)}</h4></div>`
+    + `<div class="res-text"><dl>${rows}</dl>${quote(item, dir, false)}`
     + `<p class="foot">Resuelto el ${esc(r.date)}</p></div>`
     + `<div class="before-after"><div class="col"><p class="col-label">Antes</p>${before}</div>`
     + `<div class="col"><p class="col-label">Ahora</p>${after}</div></div></article>`;
@@ -348,8 +360,9 @@ const REPLIED = '<span class="new-mark">Te he contestado</span>';
 // persona y, debajo, lo que se le contesta, marcado como nuevo) y las anteriores plegadas.
 function thread(p, answers) {
   const rounds = (p.thread || []).map((round, i, all) => {
+    // Si la respuesta citada ya no está guardada, la vuelta sale sin ella.
     const a = answers[round.answer];
-    return `<div class="you"><p class="who">Tú · ${shortWhen(a.date)}</p><p>${esc(said(a))}</p></div>`
+    return (a ? `<div class="you"><p class="who">Tú · ${shortWhen(a.date)}</p><p>${esc(said(a))}</p></div>` : '')
       + `<div class="me"><p class="who">Te contesto${round.date ? ` · ${shortWhen(round.date)}` : ''}${i === all.length - 1 ? '<span class="new-mark">Nuevo</span>' : ''}</p><p>${esc(round.reply)}</p></div>`;
   });
   if (!rounds.length) return '';
@@ -402,7 +415,7 @@ function nowPage({ dir, report, today, answers }) {
   // Lo último decidido, arriba; con `answer` (el id de la pregunta), lo que se contestó y cuándo.
   const decided = today.decided.length
     ? `<ul class="plain-list">${[...today.decided].reverse().map((a) => `<li>${hasN(a.n) ? `<b>nº ${esc(a.n)}</b>` : ''}${esc(a.text)}`
-      + (a.answer ? `<span class="you-said">Dijiste, el ${shortWhen(answers[a.answer].date)}: ${esc(said(answers[a.answer]))}</span>` : '') + '</li>').join('')}</ul>`
+      + (a.answer && answers[a.answer] ? `<span class="you-said">Dijiste, el ${shortWhen(answers[a.answer].date)}: ${esc(said(answers[a.answer]))}</span>` : '') + '</li>').join('')}</ul>`
     : '<p class="empty-state">Nada.</p>';
   const counts = { decide: today.points.length + itemQuestions(report).length, 'in-progress': today.in_progress.length, decided: today.decided.length, parked: today.parked.length, done: resolved.length };
   return `<main class="wrap">
@@ -472,8 +485,10 @@ export function renderSite(loaded) {
 
 // Escribe site/. Una página que no cambia no se toca: quien la tiene abierta no recarga por nada.
 export function writeSite(dir, pages) {
+  // Como el resto de los datos: sólo para quien los tiene (las páginas llevan lo contestado).
   const site = join(dir, 'site');
-  mkdirSync(site, { recursive: true });
+  mkdirSync(site, { recursive: true, mode: 0o700 });
+  try { chmodSync(site, 0o700); } catch { /* no es nuestra: se deja */ }
   const written = [];
   for (const [name, html] of Object.entries(pages)) {
     const file = join(site, name);
@@ -481,7 +496,7 @@ export function writeSite(dir, pages) {
     try { old = readFileSync(file, 'utf8'); } catch { /* aún no existe */ }
     if (old === html) continue;
     const tmp = `${file}.tmp`;
-    writeFileSync(tmp, html);
+    writeFileSync(tmp, html, { mode: 0o600 });
     renameSync(tmp, file);
     written.push(name);
   }
