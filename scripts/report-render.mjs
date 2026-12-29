@@ -444,7 +444,7 @@ ${today.points.length || itemQuestions(report).length ? '<p class="empty-state" 
 </section>
 <section data-part="in-progress" hidden><p class="sub">Decidido y haciéndose ahora. Los agentes que están trabajando salen y se quitan solos. Con «Añadir Comentario» les dejas una aclaración o un detalle: se la pasa la sesión que los lanzó.</p>
 <ul class="plain-list agents" data-agents="boxes" hidden></ul>${running}
-<div class="notes-review" data-answered-notes hidden><h3>Tus comentarios</h3><p class="sub">Los de las últimas 24 horas a quien ya ha terminado, con lo que se te contestó.</p><ul class="plain-list agents"></ul></div>
+<div class="notes-review" data-answered-notes hidden><h3>Tus comentarios</h3><p class="sub">Lo que escribiste a quien ya ha terminado, con su contestación. Se queda aquí hasta que lo quites. Lo último, arriba.</p><ul class="plain-list agents"></ul></div>
 <div class="notes-review" data-review hidden><h3>Para la revisión</h3><p class="sub">Notas que no llegaron a pasarse: quien las iba a recibir terminó antes.</p><ul class="plain-list agents"></ul></div></section>
 <section data-part="decided" hidden><p class="sub">Decidido, sin nada que hacer. Lo último, arriba.</p>
 <ul class="plain-list waiting-session" data-answered-waiting hidden></ul>${decided}</section>

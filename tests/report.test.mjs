@@ -324,6 +324,9 @@ process.stdout.write('[report server]\n');
     && (await call('/api/messages')).data.messages[0].status === 'delivered');
   ok('done keeps when it was passed on', (() => { const m = updateMessage(dir, sent.data.message.id, { status: 'done' }); return m.status === 'done' && m.delivered === passed.delivered && !!m.done && m.reply.text === 'Hecho así.'; })());
   ok('a note already passed on cannot be removed from the page', (await call(`/api/messages?id=${sent.data.message.id}`, { method: 'DELETE' })).status === 409);
+  ok('with hide=1 it goes out of sight and stays in the file, with the time', (await call(`/api/messages?hide=1&id=${sent.data.message.id}`, { method: 'DELETE' })).status === 200
+    && /^\d{4}-\d\d-\d\dT/.test(readMessages(dir).find((m) => m.id === sent.data.message.id).hidden));
+  ok('a new reply brings it back', updateMessage(dir, sent.data.message.id, { reply: 'Hecho así.' }).hidden === undefined && readMessages(dir).find((m) => m.id === sent.data.message.id).hidden === undefined);
   ok('a note still waiting can be removed', (await call(`/api/messages?id=${onLine.data.message.id}`, { method: 'DELETE' })).status === 200 && readMessages(dir).length === 1 && removeMessage(dir, 'nope') === false);
   let refusedUpdate = '';
   try { updateMessage(dir, 'nope', { status: 'done' }); } catch (e) { refusedUpdate = e.message; }
@@ -357,6 +360,18 @@ process.stdout.write('[report server]\n');
   writeFileSync(join(dir, 'answers.json'), 'roto');
   ok('a broken answers.json is not overwritten', (await post({ id: 'fis-01', option: 2 })).status === 500 && readFileSync(join(dir, 'answers.json'), 'utf8') === 'roto');
   await server.close();
+}
+
+// ----- los colores: todo texto se lee sobre su fondo (contraste 4,5 o más) -----
+{
+  const css = readFileSync(join(ROOT, 'scripts', 'report-assets', 'report.css'), 'utf8');
+  const color = (name) => css.match(new RegExp(`--${name}:(#[0-9a-f]{6})`))[1];
+  const light = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = (a, b) => { const [x, y] = [light(color(a)), light(color(b))].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const pairs = [...['missing', 'partial', 'claimed', 'decide', 'ok', 'neutral'].map((k) => [`${k}-fg`, `${k}-bg`]),
+    ...['ink', 'muted', 'ok-fg', 'decide-fg', 'partial-fg'].flatMap((k) => [[k, 'box'], [k, 'bg']]), ['muted', 'brand-bg']];
+  const weak = pairs.filter(([a, b]) => contrast(a, b) < 4.5).map(([a, b]) => `${a}/${b} ${contrast(a, b).toFixed(2)}`);
+  ok(`every text colour reads on its background${weak.length ? `: ${weak.join(', ')}` : ''}`, weak.length === 0);
 }
 
 // ----- el CLI -----

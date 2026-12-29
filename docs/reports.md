@@ -42,8 +42,8 @@ You can write to an agent while it works: "Añadir Comentario" under it opens a 
 one more detail. The page stores the note; the Claude Code session that launched the agent passes it
 on and marks it, and the page shows where it is ("Enviado, sin leer", "Pasado al agente a las 10:32")
 and the reply if there is one. What you are writing survives a reload. If the agent finishes before
-the note is passed on, it stays under "Para la revisión"; the ones that were passed on stay for a day
-under "Tus comentarios", with the reply.
+the note is passed on, it stays under "Para la revisión"; the ones that were passed on stay under
+"Tus comentarios", with the reply, until you remove them.
 
 The pages reload by themselves when Claude changes the data or adds a capture. If you are in the
 middle of writing an answer, they tell you instead of reloading. The interface is in Spanish for now.

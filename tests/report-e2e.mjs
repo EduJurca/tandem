@@ -162,7 +162,8 @@ try {
   ok('items: removing the answer empties answers.json', !JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8')).answers['fis-01']);
 
   // Las secciones: cada una con su cabecera en banda y cuántas hay a la vista; con un grupo elegido, sin su subtítulo.
-  ok('items: each section has its band, with how many are in sight', await evaluate(`[...document.querySelectorAll('main > section.sec:not([hidden])')].every((sec) => { const head = sec.querySelector('.sec-head'); return getComputedStyle(head).position === 'sticky' && sec.querySelector('[data-sec-n]').textContent === '· ' + sec.querySelectorAll('.card:not([hidden]),.resolved:not([hidden])').length && head.offsetWidth > 1200; })`));
+  ok('items: each section has its band, with how many are in sight', await evaluate(`[...document.querySelectorAll('main > section.sec:not([hidden])')].every((sec) => { const head = sec.querySelector('.sec-head'); return getComputedStyle(head).position === 'sticky' && sec.querySelector('[data-sec-n]').textContent === '· ' + sec.querySelectorAll('.card:not([hidden]),.resolved:not([hidden])').length && head.getBoundingClientRect().left === 0 && head.offsetWidth === document.documentElement.clientWidth; })`));
+  ok('items: white page, grey boxes; views and selects are equally tall', await evaluate(`(() => { const bg = (s) => getComputedStyle(document.querySelector(s)).backgroundColor, h = (s) => document.querySelector(s).offsetHeight; return bg('body') === 'rgb(255, 255, 255)' && bg('.card') === 'rgb(243, 244, 246)' && bg('.resolved') === 'rgb(243, 244, 246)' && h('.filters [data-view]') === 34 && h('.filters select') === 34 && h('#search') === 34; })()`));
   ok('items: the number of a group in the filter counts what the filter shows', await evaluate(`[...document.querySelector('select[data-filter="group"]').options].slice(1).every((o) => o.textContent === o.value + ' (' + (document.querySelectorAll('.card[data-group="' + o.value + '"], .resolved:not(.partly)[data-group="' + o.value + '"]').length) + ')')`));
   await evaluate(`(() => { const s = document.querySelector('select[data-filter="group"]'); s.value = s.options[1].value; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   ok('items: with one group chosen, its subtitle is not repeated', await evaluate(`[...document.querySelectorAll('.group:not([hidden]) h3')].every((h) => h.hidden) && document.querySelectorAll('.group:not([hidden])').length > 0`));
@@ -323,15 +324,23 @@ try {
   ok('now: a note the agent never got stays under «Para la revisión», and counts', await evaluate(`(() => { const r = document.querySelector('${running} [data-review]'); return r.querySelector('li b').textContent === 'Capturar las pantallas' && r.querySelector('.note-text').textContent === 'Y los colores del pie' && r.querySelectorAll('li').length === 1 && document.querySelector('[data-tab="in-progress"] span').textContent === '2'; })()`));
   const kept = `${running} [data-answered-notes]`;
   ok('now: the note that was passed on stays with its reply under «Tus comentarios», and does not count', await evaluate(`(() => { const k = document.querySelector('${kept}'); return !k.hidden && k.querySelectorAll('li').length === 1 && k.querySelector('li b').textContent === 'Capturar las pantallas' && k.querySelector('.note-text').textContent === 'Revisa también los bordes' && k.querySelector('.note-reply').textContent.endsWith('Lo miro al acabar la tabla.') && getComputedStyle(k.querySelector('.note-reply')).whiteSpace.startsWith('pre-line'); })()`));
-  // La última arriba, y pasado un día ya no sale.
+  // La última arriba, y se quedan por antiguas que sean hasta que la persona las quita.
   const notesFile = join(dir, 'messages.json');
   const stamp = (hours) => localIso(new Date(Date.now() - hours * 3600000));
   const withOld = JSON.parse(readFileSync(notesFile, 'utf8'));
   const old = (id, hours) => ({ id, agent: { id: 'x0', what: `Hace ${hours} h` }, line: null, text: 'x', date: stamp(hours), status: 'done', delivered: stamp(hours), done: stamp(hours) });
   withOld.messages.unshift(old('m-00000001', 25), old('m-00000002', 23));
   writeFileSync(notesFile, JSON.stringify(withOld));
-  await until(() => evaluate(`document.querySelectorAll('${kept} li').length === 2`), 'the older note to show', 10000);
-  ok('now: «Tus comentarios» keeps one day, the latest on top', await evaluate(`[...document.querySelectorAll('${kept} li b')].map((b) => b.textContent).join('|')`) === 'Capturar las pantallas|Hace 23 h');
+  await until(() => evaluate(`document.querySelectorAll('${kept} li').length === 3`), 'the older notes to show', 10000);
+  ok('now: «Tus comentarios» keeps them however old, the latest on top', await evaluate(`[...document.querySelectorAll('${kept} li b')].map((b) => b.textContent).join('|')`) === 'Capturar las pantallas|Hace 23 h|Hace 25 h');
+  await evaluate(`document.querySelectorAll('${kept} li')[2].querySelector('.dismiss').click()`);
+  await until(() => evaluate(`document.querySelectorAll('${kept} li').length === 2`), 'the removed comment to go');
+  ok('now: «Quitar» takes a comment out of sight, not out of the file', !!readMessages(dir).find((m) => m.id === 'm-00000001').hidden && await evaluate(`!document.querySelector('${kept}').textContent.includes('Hace 25 h')`));
+  const beforeReload = loaded;
+  await evaluate(`location.reload()`).catch(() => {});
+  await until(() => loaded > beforeReload, 'the page to load again');
+  await until(() => evaluate(`document.querySelectorAll('${kept} li').length === 2`).catch(() => false), 'the comments to come back after a reload', 10000);
+  ok('now: and it does not come back on reload', await evaluate(`!document.querySelector('${kept}').textContent.includes('Hace 25 h')`));
   withOld.messages = withOld.messages.filter((m) => !m.id.startsWith('m-0000000'));
   writeFileSync(notesFile, JSON.stringify(withOld));
   await until(() => evaluate(`document.querySelectorAll('${kept} li').length === 1`), 'the older notes to go', 10000);

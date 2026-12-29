@@ -410,13 +410,24 @@
   }
   // Bajo su destinatario, cada nota con su estado. Cuando el destinatario ya no está en la página (el
   // agente terminó), las que no llegaron a pasarse se quedan en «Para la revisión», y las demás, con su
-  // contestación, en «Tus comentarios» durante un día: si no, la contestación se iría con el agente.
-  var DAY = 24 * 60 * 60 * 1000;
+  // contestación, en «Tus comentarios» hasta que la persona las quite.
   function lastMoment(m) { return Math.max.apply(null, [m.date, m.delivered, m.done, m.reply && m.reply.date].map(function (d) { return +new Date(d) || 0; })); }
-  function listNotes(box, list) {
+  function dismissButton(m, li) {
+    var b = el('button', 'dismiss', 'Quitar'); b.type = 'button';
+    b.setAttribute('aria-label', 'Quitar este comentario de la lista');
+    b.addEventListener('click', function () {
+      request('DELETE', NOTES + '?hide=1&id=' + encodeURIComponent(m.id)).then(function () {
+        notes = notes.filter(function (n) { return n.id !== m.id; }); paintNotes();
+      }).catch(function (err) { li.querySelector('.note-status').textContent = err.message || 'No se ha podido quitar.'; });
+    });
+    return b;
+  }
+  function listNotes(box, list, dismissable) {
     var ul = box.querySelector('ul'); ul.textContent = '';
     list.forEach(function (m) {
-      var li = el('li'); li.appendChild(el('b', '', m.agent ? m.agent.what : m.line ? m.line.text : '')); li.appendChild(noteLine(m)); ul.appendChild(li);
+      var li = el('li'); li.appendChild(el('b', '', m.agent ? m.agent.what : m.line ? m.line.text : '')); li.appendChild(noteLine(m));
+      if (dismissable) li.appendChild(dismissButton(m, li));
+      ul.appendChild(li);
     });
     box.hidden = !list.length;
   }
@@ -431,13 +442,13 @@
     var left = orphans.filter(function (m) { return m.status === 'sent'; });
     listNotes(reviewBox, left);
     // Lo último, arriba. No suma en la pestaña: ya no hay nada en marcha.
-    listNotes(document.querySelector('[data-answered-notes]'), orphans.filter(function (m) { return m.status !== 'sent' && Date.now() - lastMoment(m) < DAY; })
-      .sort(function (a, b) { return lastMoment(b) - lastMoment(a); }));
+    listNotes(document.querySelector('[data-answered-notes]'), orphans.filter(function (m) { return m.status !== 'sent'; })
+      .sort(function (a, b) { return lastMoment(b) - lastMoment(a); }), true);
     waitingReview = left.length; countRunning();
   }
   function loadNotes() {
     if (!reviewBox) return;
-    request('GET', NOTES).then(function (d) { notes = d.messages || []; paintNotes(); }).catch(function () {});
+    request('GET', NOTES).then(function (d) { notes = (d.messages || []).filter(function (m) { return !m.hidden; }); paintNotes(); }).catch(function () {});
   }
   // «Añadir Comentario»: la caja para escribir y, encima, las notas ya enviadas.
   function noteUI(li, key, target) {

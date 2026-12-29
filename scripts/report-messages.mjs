@@ -7,7 +7,7 @@
 // y, si el fichero está roto, no se pisa.
 //
 //   { id, agent: { id, what } | null, line: { n, text } | null, text, date,
-//     status: 'sent' | 'delivered' | 'done', delivered?, done?, reply?: { text, date } }
+//     status: 'sent' | 'delivered' | 'done', delivered?, done?, reply?: { text, date }, hidden? }
 //
 // `agent.id` es el del fichero agent-<id>.jsonl de Claude Code: con él se le escribe al agente.
 
@@ -84,13 +84,17 @@ export function addMessage(dir, input) {
   return message;
 }
 
-// Quitar una nota desde la página: sólo mientras no se le ha pasado al agente.
-export function removeMessage(dir, id) {
+// Quitar una nota desde la página. Mientras no se le ha pasado al agente, se borra: no ha existido. Ya
+// pasada, sólo se puede apartar de la vista (`hide`): se queda en el fichero con la hora. Hay que
+// pedirlo aparte para que, si se pasa justo al pulsar «Quitar», no parezca que se ha retirado.
+export function removeMessage(dir, id, { hide = false } = {}) {
   const messages = readMessages(dir);
   const found = messages.find((m) => m.id === id);
   if (!found) return false;
-  if (found.status !== 'sent') throw new NoteError(409, 'Esa nota ya se le ha pasado al agente: no se puede quitar.');
-  writeMessages(dir, messages.filter((m) => m !== found));
+  if (found.status === 'sent') { writeMessages(dir, messages.filter((m) => m !== found)); return true; }
+  if (!hide) throw new NoteError(409, 'Esa nota ya se le ha pasado al agente: no se puede quitar.');
+  found.hidden ||= localIso();
+  writeMessages(dir, messages);
   return true;
 }
 
@@ -108,7 +112,8 @@ export function updateMessage(dir, id, { status, reply } = {}) {
     message.delivered ||= now;
     if (status === 'done') message.done = now;
   }
-  if (reply !== undefined) message.reply = { text: reply.trim(), date: now };
+  // Una contestación nueva vuelve a la vista aunque la nota se hubiera quitado: si no, no se vería.
+  if (reply !== undefined) { message.reply = { text: reply.trim(), date: now }; delete message.hidden; }
   writeMessages(dir, messages);
   return message;
 }
