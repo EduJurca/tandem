@@ -283,7 +283,7 @@ const stepState = (s) => `<span class="step-state ${s.status}">${STEP_STATES[s.s
 function homePage({ report, today }) {
   const { steps } = today.plan;
   const done = steps.filter((s) => s.status === 'done').length;
-  const questions = today.points.map((p) => `<li data-question="${esc(p.id)}"><a href="now.html#${esc(p.id)}">${esc(p.title)}</a></li>`).join('');
+  const questions = today.points.map((p) => `<li data-question="${esc(p.id)}"><a href="now.html#${esc(p.id)}">${esc(p.title)}</a>${p.thread?.length ? REPLIED : ''}</li>`).join('');
   const stepList = steps.map((s) => `<li>${esc(s.title)}${stepState(s)}</li>`).join('');
   const doing = today.in_progress.map((a) => `<li>${hasN(a.n) ? `nº ${esc(a.n)}: ` : ''}${esc(a.short || a.text)}</li>`).join('');
   return `<main class="wrap">
@@ -291,10 +291,10 @@ function homePage({ report, today }) {
 ${blocker(today)}
 <div class="home">
 <section class="panel"><h2>Esperan tu respuesta: <span data-unanswered>${today.points.length}</span></h2>
-<ul>${questions}</ul><p data-all-answered${today.points.length ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html">Contestar en Tratando →</a></section>
+<ul>${questions}</ul><p data-all-answered${today.points.length ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html#decide">Contestar en Tratando →</a></section>
 <section class="panel"><h2>${esc(today.plan.title)}: ${done} de ${steps.length} pasos hechos</h2>
 ${stepList ? `<ul>${stepList}</ul>` : '<p>Sin plan por ahora.</p>'}<a class="go" href="plan.html">Ver el plan →</a></section>
-<section class="panel"><h2>En marcha</h2>${doing ? `<ul>${doing}</ul>` : '<p>Nada ahora mismo.</p>'}
+<section class="panel"><h2>En marcha</h2><ul data-agents hidden></ul>${doing ? `<ul>${doing}</ul>` : '<p data-nothing-running>Nada ahora mismo.</p>'}
 <a class="go" href="now.html#in-progress">Ver cómo va cada uno →</a></section>
 <section class="panel"><h2>${esc(report.title)}</h2>
 <p>${countsSentence(report)}</p>
@@ -329,14 +329,36 @@ function pointItem(item, dir) {
   return `${quote(item, dir, true)}${figure}<p class="see"><a href="items.html#${esc(item.id)}">Ver su tarjeta en Pendientes →</a></p>`;
 }
 
-function point(p, dir, items) {
+// Una respuesta tal cual: la opción marcada y, entre comillas, lo que escribió.
+const said = (a) => [a.option_text, a.text ? `«${a.text}»` : ''].filter(Boolean).join(' · ');
+function shortWhen(iso) {
+  const d = new Date(iso);
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} a las ${d.getHours()}:${pad(d.getMinutes())}`;
+}
+// En un punto que se ha vuelto a preguntar; el guion de la página lo quita al contestarlo.
+const REPLIED = '<span class="new-mark">Te he contestado</span>';
+
+// Lo hablado de un punto que se ha vuelto a preguntar: la última vuelta a la vista (lo que dijo la
+// persona y, debajo, lo que se le contesta, marcado como nuevo) y las anteriores plegadas.
+function thread(p, answers) {
+  const rounds = (p.thread || []).map((round, i, all) => {
+    const a = answers[round.answer];
+    return `<div class="you"><p class="who">Tú · ${shortWhen(a.date)}</p><p>${esc(said(a))}</p></div>`
+      + `<div class="me"><p class="who">Te contesto${round.date ? ` · ${shortWhen(round.date)}` : ''}${i === all.length - 1 ? '<span class="new-mark">Nuevo</span>' : ''}</p><p>${esc(round.reply)}</p></div>`;
+  });
+  if (!rounds.length) return '';
+  const before = rounds.length > 1 ? `<details><summary>Lo hablado antes (${rounds.length - 1})</summary><div>${rounds.slice(0, -1).join('')}</div></details>` : '';
+  return `<div class="thread">${before}${rounds[rounds.length - 1]}</div>`;
+}
+
+function point(p, dir, items, answers) {
   const see = (p.resolved || []).map((id) => `<p class="see"><a href="items.html#r_${esc(id)}">Ver cómo quedó, antes y ahora (${esc(id)}) →</a></p>`).join('');
   // La propuesta va dentro de la pregunta; a la izquierda, lo que hay hoy.
   return `<article class="point" id="${esc(p.id)}"${p.clarification ? ` data-clarified="${esc(p.clarification.date)}"` : ''}>`
     + `<header class="head"><span class="grp">${esc(p.group)}</span>${hasN(p.n) ? `<span class="n-src">nº ${esc(p.n)}</span>` : ''}`
     + '<span class="answered" hidden>Contestada</span>'
-    + (p.clarification ? '<span class="review" hidden>Aclarada después de tu respuesta</span>' : '') + '</header>'
-    + `<h4>${esc(p.title)}</h4>`
+    + (p.clarification ? '<span class="review" hidden>Aclarada después de tu respuesta</span>' : '') + (p.thread?.length ? REPLIED : '') + '</header>'
+    + `<h4>${esc(p.title)}</h4>${thread(p, answers)}`
     + `<div><dl class="txt"><dt>Cómo está</dt><dd>${esc(p.now)}</dd></dl>${p.clarification ? clarification(p.clarification) : ''}`
     + `${pointItem(items.get(p.item), dir)}${see}</div>`
     + `${questionForm(p.id, { ...p.question, context: p.proposal }, dir)}</article>`;
@@ -346,7 +368,7 @@ const lines = (list) => (list.length
   ? `<ul class="plain-list">${list.map((a) => `<li>${hasN(a.n) ? `<b>nº ${esc(a.n)}</b>` : ''}${esc(a.text)}</li>`).join('')}</ul>`
   : '<p class="empty-state">Nada.</p>');
 
-function nowPage({ dir, report, today }) {
+function nowPage({ dir, report, today, answers }) {
   const resolved = report.items.filter((it) => it.resolved);
   const items = new Map(report.items.map((it) => [it.id, it]));
   const rows = resolved.map((it) => `<tr><td>${hasN(it.task.n) ? esc(it.task.n) : '—'}</td><td>${esc(it.group)}</td>`
@@ -356,6 +378,12 @@ function nowPage({ dir, report, today }) {
     ? '<table class="done-table"><thead><tr><th scope="col">Nº</th><th scope="col">Grupo</th><th scope="col">Qué</th><th scope="col"></th></tr></thead>'
       + `<tbody>${rows}</tbody></table>`
     : '<p class="empty-state">Nada todavía.</p>';
+  // Lo último decidido, arriba; con `answer` (el id de la pregunta), lo que se contestó y cuándo.
+  const decided = today.decided.length
+    ? `<ul class="plain-list">${[...today.decided].reverse().map((a) => `<li>${hasN(a.n) ? `<b>nº ${esc(a.n)}</b>` : ''}${esc(a.text)}`
+      + (a.answer ? `<span class="you-said">Dijiste, el ${shortWhen(answers[a.answer].date)}: ${esc(said(answers[a.answer]))}</span>` : '') + '</li>').join('')}</ul>`
+    : '<p class="empty-state">Nada.</p>';
+  const counts = { decide: today.points.length, 'in-progress': today.in_progress.length, decided: today.decided.length, parked: today.parked.length, done: resolved.length };
   return `<main class="wrap">
 <header class="page-head">
 <h1>Tratando</h1>
@@ -363,15 +391,21 @@ function nowPage({ dir, report, today }) {
 <p class="no-server" id="no-server" hidden>Las respuestas no se pueden guardar: la página se ha abierto sin su servidor.</p>
 </header>
 ${blocker(today)}
-<section><h2>Para decidir</h2>
-${today.points.map((p) => point(p, dir, items)).join('\n') || '<p class="empty-state">Nada por decidir ahora.</p>'}
+<nav class="tabs" aria-label="Partes de Tratando">${NOW_PARTS.map(([key, label]) => `<a href="#${key}" data-tab="${key}">${esc(key === 'done' ? today.done.title : label)} `
+    + `<span${key === 'in-progress' ? ` data-running-count data-lines="${today.in_progress.length}"` : ''}>${counts[key]}</span></a>`).join('')}</nav>
+<section data-part="decide">
+${today.points.map((p) => point(p, dir, items, answers)).join('\n') || '<p class="empty-state">Nada por decidir ahora.</p>'}
 </section>
-<section id="in-progress"><h2>En marcha</h2><p class="sub">Decidido y haciéndose ahora.</p>${lines(today.in_progress)}</section>
-<section><h2>Decidido, sin nada que hacer</h2>${lines(today.decided)}</section>
-<section><h2>Aparcado</h2><p class="sub">No se toca hasta que se diga.</p>${lines(today.parked)}</section>
-<section><h2>${esc(today.done.title)} (${resolved.length})</h2><p class="sub">${today.done.sub ? `${esc(today.done.sub)} ` : ''}Cada fila lleva a su caja de «Resueltos» en Pendientes, con la pantalla de antes y la de ahora.</p>${table}</section>
+<section data-part="in-progress" hidden><p class="sub">Decidido y haciéndose ahora. Los agentes que están trabajando salen y se quitan solos.</p>
+<ul class="plain-list agents" data-agents="boxes" hidden></ul>${today.in_progress.length ? lines(today.in_progress) : '<p class="empty-state" data-nothing-running>Nada ahora mismo.</p>'}</section>
+<section data-part="decided" hidden><p class="sub">Decidido, sin nada que hacer. Lo último, arriba.</p>${decided}</section>
+<section data-part="parked" hidden><p class="sub">No se toca hasta que se diga.</p>${lines(today.parked)}</section>
+<section data-part="done" hidden><p class="sub">${today.done.sub ? `${esc(today.done.sub)} ` : ''}Cada fila lleva a su caja de «Resueltos» en Pendientes, con la pantalla de antes y la de ahora.</p>${table}</section>
 </main>`;
 }
+
+// «Tratando» va en pestañas, una parte cada vez: su clave (la del enlace, now.html#clave) y su rótulo.
+export const NOW_PARTS = [['decide', 'Para decidir'], ['in-progress', 'En marcha'], ['decided', 'Decidido'], ['parked', 'Aparcado'], ['done', 'Hecho']];
 
 // La barra de arriba, con el apartado actual marcado y cuántas preguntas de hoy faltan por contestar.
 function menu(current, today) {

@@ -2,7 +2,8 @@
 // report.mjs — tandem-report: crea, valida, genera y sirve reportes (ver skills/report/SKILL.md).
 
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { dirname, extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { isMain } from './is-main.mjs';
 import { ensureDataDir } from './paths.mjs';
 import { ID_RE, IMAGE_RE, coverage, listReports, loadReport, readJson, readQuestions, reportsRoot, resolveDir } from './report-model.mjs';
@@ -18,6 +19,7 @@ const USAGE = `tandem-report <command> [report] [options]
                                      file an image as the item's capture (captures/<id>.png);
                                      --after: as one of its "now" captures once resolved
   answers <report>                   print what has been answered, and what has not, as JSON
+  mark-script                        print the path of the script that marks a screen before its capture
   list                               the reports in the data dir
   path <name>                        print a report's folder
 
@@ -150,6 +152,7 @@ export async function main(argv, out = (line) => process.stdout.write(`${line}\n
     case 'shot': return shot(resolveDir(rest[0]), rest[1], rest[2], flags, out);
     case 'answers': return answers(resolveDir(rest[0]), out);
     case 'path': out(resolveDir(rest[0])); return 0;
+    case 'mark-script': out(join(dirname(fileURLToPath(import.meta.url)), 'report-assets', 'mark.js')); return 0;
     case 'list': {
       const reports = listReports();
       if (!reports.length) out('report: none yet. Create the first one with `tandem-report init <name>`.');

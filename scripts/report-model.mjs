@@ -12,7 +12,7 @@
 // Las reglas de validate() son los requisitos mínimos de un reporte: si cambian, cambia la skill.
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { basename, join, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { dataDir } from './paths.mjs';
 
 // kind = qué concluyó la verificación contra el código (o que no la hubo).
@@ -29,6 +29,8 @@ export const STATUSES = { open: 'Abiertas', closed: 'Cerradas o a la espera', de
 export const STATUS_CHIP = { closed: 'Cerrada', deferred: 'Aplazada', other: 'La lleva otro' };
 export const STEP_STATES = { done: 'Hecho', doing: 'En marcha', todo: 'Pendiente' };
 
+// Las pestañas de «Tratando» se abren por su nombre en la dirección: un punto no puede llamarse igual.
+export const NOW_PART_KEYS = ['decide', 'in-progress', 'decided', 'parked', 'done'];
 export const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const IMAGE_RE = /\.(png|jpe?g|webp|gif)$/i;
 const SAFE_PATH_RE = /^captures\/[A-Za-z0-9._/-]+$/;
@@ -203,7 +205,10 @@ function checkItem(item, i, report, dir, seen, issues) {
 
 function validateReport(report, dir, issues) {
   if (!isObj(report)) { issues.err('report.json', 'must be an object'); return; }
-  unknownKeys(report, ['title', 'intro', 'source', 'groups', 'items'], 'report.json', issues);
+  unknownKeys(report, ['title', 'intro', 'source', 'project', 'groups', 'items'], 'report.json', issues);
+  if (report.project !== undefined && !projectsOf(report).length) {
+    issues.err('report.json', 'project: the absolute path of the project the report is about (or a list of them)');
+  }
   if (!isStr(report.title)) issues.err('report.json', 'title is required');
   if (report.intro !== undefined && !isStr(report.intro)) issues.err('report.json', 'intro must be text');
   if (report.source !== undefined) {
@@ -230,7 +235,15 @@ function checkLines(list, where, issues, keys) {
   });
 }
 
-function validateToday(today, report, dir, issues) {
+// Lo contestado hasta ahora, por id. Sin fichero o roto, nada: aquí sólo se consulta.
+export function savedAnswers(dir) {
+  try {
+    const { answers } = readJson(join(dir, 'answers.json'));
+    return isObj(answers) ? answers : {};
+  } catch { return {}; }
+}
+
+function validateToday(today, report, dir, issues, answers) {
   if (!isObj(today)) { issues.err('today.json', 'must be an object'); return; }
   unknownKeys(today, ['blocker', 'plan', 'points', 'in_progress', 'decided', 'parked', 'done'], 'today.json', issues);
   if (today.blocker !== undefined && (!isObj(today.blocker) || !isStr(today.blocker.title) || !isStr(today.blocker.text))) {
@@ -258,15 +271,28 @@ function validateToday(today, report, dir, issues) {
       today.points.forEach((p, i) => {
         const w = `today.points[${i}]${isObj(p) && isStr(p.id) ? ` (${p.id})` : ''}`;
         if (!isObj(p)) { issues.err(w, 'must be an object'); return; }
-        unknownKeys(p, ['id', 'n', 'group', 'title', 'now', 'proposal', 'question', 'clarification', 'resolved', 'item'], w, issues);
+        unknownKeys(p, ['id', 'n', 'group', 'title', 'now', 'proposal', 'question', 'clarification', 'resolved', 'item', 'thread'], w, issues);
         if (p.item !== undefined && !items.has(p.item)) issues.err(w, `item: "${p.item}" is not an item of the report`);
         if (!isStr(p.id) || !ID_RE.test(p.id)) issues.err(w, 'id: lowercase letters, digits and hyphens');
         else if (seen.has(p.id) || items.has(p.id)) issues.err(w, 'id is repeated (points and items share one space)');
+        else if (NOW_PART_KEYS.includes(p.id)) issues.err(w, `id "${p.id}" is the name of a tab of the page: use another`);
         else seen.add(p.id);
         for (const k of ['group', 'title', 'now', 'proposal']) if (!isStr(p[k])) issues.err(w, `${k} is required`);
         if (p.question === undefined) issues.err(w, 'question is required: a point is something to decide');
         else checkQuestion(p.question, `${w}.question`, dir, issues, { contextKey: false });
         if (p.clarification !== undefined) checkClarification(p.clarification, `${w}.clarification`, issues);
+        // Un punto que se vuelve a preguntar: cada vuelta, la pregunta que contestó y lo que se le responde.
+        if (p.thread !== undefined) {
+          if (!Array.isArray(p.thread)) issues.err(w, 'thread must be a list');
+          else p.thread.forEach((round, n) => {
+            const tw = `${w}.thread[${n}]`;
+            if (!isObj(round) || !isStr(round.answer) || !isStr(round.reply)) { issues.err(tw, 'needs answer (the id of the question that was answered) and reply'); return; }
+            unknownKeys(round, ['answer', 'reply', 'date'], tw, issues);
+            if (round.answer === p.id) issues.err(tw, 'the question asked again needs a new id: with the same one it would show as answered');
+            else if (!isObj(answers[round.answer])) issues.err(tw, `there is no saved answer for "${round.answer}"`);
+            if (round.date !== undefined && (!isStr(round.date) || !LOCAL_ISO_RE.test(round.date))) issues.err(tw, 'date must be local time as YYYY-MM-DDTHH:MM');
+          });
+        }
         if (p.resolved !== undefined) {
           if (!isStrList(p.resolved)) issues.err(w, 'resolved: a list of item ids');
           else for (const id of p.resolved) if (!items.get(id)?.resolved) issues.err(w, `resolved: "${id}" is not a resolved item`);
@@ -275,22 +301,31 @@ function validateToday(today, report, dir, issues) {
     }
   }
   checkLines(today.in_progress, 'today.in_progress', issues, ['n', 'text', 'short']);
-  checkLines(today.decided, 'today.decided', issues, ['n', 'text']);
+  checkLines(today.decided, 'today.decided', issues, ['n', 'text', 'answer']);
+  (Array.isArray(today.decided) ? today.decided : []).forEach((line, i) => {
+    if (isObj(line) && line.answer !== undefined && !isObj(answers[line.answer])) issues.err(`today.decided[${i}]`, `there is no saved answer for "${line.answer}"`);
+  });
   checkLines(today.parked, 'today.parked', issues, ['n', 'text']);
   if (today.done !== undefined && (!isObj(today.done) || !isStr(today.done.title))) issues.err('today.done', 'needs a title');
 }
 
+// Las carpetas de proyecto del reporte (donde trabajan las sesiones de Claude Code): una ruta o varias.
+export function projectsOf(report) {
+  const list = Array.isArray(report?.project) ? report.project : [report?.project];
+  return list.every((p) => isStr(p) && isAbsolute(p)) ? list : [];
+}
+
 // Pura: las mismas reglas sobre objetos ya en memoria (dir sólo sirve para buscar las imágenes).
-export function validate(report, today, dir) {
+export function validate(report, today, dir, answers = {}) {
   const issues = new Issues();
   validateReport(report, dir, issues);
-  if (today !== null && today !== undefined) validateToday(today, report, dir, issues);
+  if (today !== null && today !== undefined) validateToday(today, report, dir, issues, answers);
   return { errors: issues.errors, warnings: issues.warnings };
 }
 
 // Lee y valida. Con errores, los datos vuelven tal como se leyeron: no son para pintar.
 export function loadReport(dir) {
-  const fail = (where, e) => ({ dir, report: null, today: null, errors: [`${where}: ${e.message}`], warnings: [] });
+  const fail = (where, e) => ({ dir, report: null, today: null, answers: {}, errors: [`${where}: ${e.message}`], warnings: [] });
   const file = join(dir, 'report.json');
   if (!existsSync(file)) return fail('report.json', new Error(`not found in ${dir}`));
   let report;
@@ -300,8 +335,9 @@ export function loadReport(dir) {
   if (existsSync(todayFile)) {
     try { today = readJson(todayFile); } catch (e) { return fail('today.json', e); }
   }
-  const { errors, warnings } = validate(report, today, dir);
-  return { dir, report: errors.length ? report : withDefaults(report), today: errors.length ? today : todayWithDefaults(today), errors, warnings };
+  const answers = savedAnswers(dir);
+  const { errors, warnings } = validate(report, today, dir, answers);
+  return { dir, report: errors.length ? report : withDefaults(report), today: errors.length ? today : todayWithDefaults(today), answers, errors, warnings };
 }
 
 function withDefaults(report) {

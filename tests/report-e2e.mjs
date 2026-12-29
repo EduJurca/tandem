@@ -134,6 +134,7 @@ try {
   const shown = () => evaluate(`[...document.querySelectorAll('.card:not([hidden])')].map((c) => c.id).join()`);
   const pick = (name, value) => evaluate(`(() => { const s = document.querySelector('select[data-filter="${name}"]'); s.value = '${value}'; s.dispatchEvent(new Event('change')); })()`);
   ok('items: the views bar is in sight, with its numbers', await evaluate(`(() => { const v = document.querySelector('[data-view="open"]'); return v.offsetHeight > 0 && v.textContent.trim() === 'Abiertas 3'; })()`));
+  ok('items: the arrow of a select is drawn with room on both sides', await evaluate(`(() => { const s = getComputedStyle(document.querySelector('select[data-filter="group"]')); return s.appearance === 'none' && parseFloat(s.paddingRight) >= 30 && s.backgroundImage.startsWith('url(') && s.backgroundPositionX.includes('11px'); })()`));
   ok('items: a view at zero is not shown', await evaluate(`document.querySelector('[data-view="review"]').hidden && !document.querySelector('[data-view="answered"]').hidden`));
   await evaluate(`document.querySelector('[data-view="answered"]').click()`);
   ok('items: the "answered" view leaves the answered card', await shown() === 'fis-01');
@@ -187,6 +188,72 @@ try {
   ok('now: the answered point stays whole', await evaluate(`!document.querySelector('#t-subir form.q').classList.contains('collapsed')`));
   await go(`${url}index.html`);
   ok('index: only the unanswered question is listed', await evaluate(`[...document.querySelectorAll('[data-question]:not([hidden])')].map((l) => l.dataset.question).join()`) === 't-sufijo');
+
+  // Volver a preguntar: lo nuevo va marcado hasta que se contesta la pregunta nueva.
+  const todayFile = join(dir, 'today.json');
+  const today = JSON.parse(readFileSync(todayFile, 'utf8'));
+  today.points.push({ id: 't-subir-2', group: 'Las ramas', title: 'Subir lo hecho, otra vez', now: 'Todo en local.', proposal: 'Subir sólo el front.',
+    question: { text: '¿Subo el front?', options: ['Sí', 'No'] }, thread: [{ answer: 't-subir', reply: 'El back se queda; subo sólo el front.', date: '2027-01-02T09:40' }] });
+  today.points = today.points.filter((p) => p.id !== 't-subir');
+  writeFileSync(todayFile, JSON.stringify(today, null, 2));
+  await go(`${url}now.html`);
+  await until(() => evaluate(`!!document.querySelector('#t-subir-2 .thread')`), 'the page with the thread', 10000);
+  ok('now: asked again shows what was said and the reply marked new', await evaluate(`(() => { const p = document.querySelector('#t-subir-2'); return p.querySelector('.thread .you').textContent.includes('Sí') && [...p.querySelectorAll('.new-mark')].map((n) => n.textContent + ':' + n.hidden).join() === 'Te he contestado:false,Nuevo:false'; })()`));
+  await evaluate(`(() => { const f = document.querySelector('#t-subir-2 form.q'); f.querySelector('input[value="1"]').click(); f.requestSubmit(); })()`);
+  await until(() => evaluate(`document.querySelector('#t-subir-2').classList.contains('is-answered')`), 'the new question to be answered');
+  ok('now: answering the new question takes the marks away', await evaluate(`[...document.querySelectorAll('#t-subir-2 .new-mark')].every((n) => n.hidden)`));
+
+  // Marcar una pantalla antes de capturarla: recuadro y texto, y se quita.
+  await go(`${url}index.html`);
+  await evaluate(readFileSync(join(ROOT, 'scripts', 'report-assets', 'mark.js'), 'utf8'));
+  const lost = await evaluate(`tandemMark([{ sel: 'h1', text: 'Cambia: el título' }, { sel: '.panel', text: 'Falta: un botón', missing: true }, { sel: '#no-such' }])`);
+  ok('mark: a box and a text per mark, and what was not found comes back', lost.join() === '#no-such' && await evaluate(`document.querySelectorAll('[data-tandem-mark]').length`) === 4);
+  ok('mark: solid for what exists, dashed for what is missing', await evaluate(`(() => { const m = [...document.querySelectorAll('[data-tandem-mark]')]; return m[0].style.borderStyle === 'solid' && m[2].style.borderStyle === 'dashed' && m[1].textContent === 'Cambia: el título'; })()`));
+  ok('mark: the text stays on screen', await evaluate(`[...document.querySelectorAll('[data-tandem-mark]')].every((m) => { const r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })`));
+  await evaluate(`tandemMark([])`);
+  ok('mark: an empty list removes them', await evaluate(`document.querySelectorAll('[data-tandem-mark]').length`) === 0);
+
+  // Los agentes que están trabajando en el proyecto del reporte salen solos en «En marcha» y se quitan al acabar.
+  const project = join(tmp, 'proyecto');
+  process.env.CLAUDE_CONFIG_DIR = join(tmp, 'claude');
+  const subagents = join(tmp, 'claude', 'projects', project.replace(/[^A-Za-z0-9]/g, '-'), 'sesion', 'subagents');
+  mkdirSync(subagents, { recursive: true });
+  writeFileSync(join(subagents, 'agent-x1.meta.json'), JSON.stringify({ description: 'Capturar las pantallas' }));
+  writeFileSync(join(subagents, 'agent-x1.jsonl'), `${JSON.stringify({ type: 'attachment', timestamp: new Date(Date.now() - 40 * 60000).toISOString() })}\n${JSON.stringify({ type: 'user', timestamp: new Date(Date.now() - 3 * 60000).toISOString() })}\n`);
+  report.project = project;
+  writeFileSync(reportFile, JSON.stringify(report, null, 2));
+  await go(`${url}index.html`);
+  await until(() => evaluate(`document.querySelector('.panel [data-agents] li')?.textContent`), 'the working agent to show on the index', 10000);
+  ok('index: a working agent shows with what it does and how long', /^Agente:Capturar las pantallas · lleva [34] min$/.test(await evaluate(`document.querySelector('.panel [data-agents] li').textContent`)));
+  await go(`${url}now.html#in-progress`);
+  const running = `section[data-part="in-progress"]`;
+  await until(() => evaluate(`!document.querySelector('${running} [data-agents]').hidden`), 'the working agent to show in Tratando', 10000);
+  ok('now: the agent has its own box: what, when it started, how long, last sign', /^Capturar las pantallasEmpezó a las \d+:\d\d · lleva [34] min · última señal hace \d+ (s|min)$/.test(await evaluate(`document.querySelector('${running} [data-agents] li').textContent`)));
+  ok('now: the box reads as a box: its name in bold, its own font', await evaluate(`(() => { const b = getComputedStyle(document.querySelector('${running} [data-agents] li b')); return Number(b.fontWeight) >= 700 && !/mono/i.test(b.fontFamily) && b.display === 'block'; })()`));
+  ok('now: the tab counts the live agents too', await evaluate(`document.querySelector('[data-tab="in-progress"] span').textContent`) === '2');
+  writeFileSync(join(subagents, 'agent-x1.meta.json'), JSON.stringify({ description: 'Capturar las pantallas', finished: true }));
+  await until(() => evaluate(`document.querySelector('${running} [data-agents]').hidden`), 'the finished agent to go away', 10000);
+  ok('now: the agent goes away when it finishes, and the count with it', await evaluate(`document.querySelector('[data-tab="in-progress"] span').textContent`) === '1');
+
+  // Tratando en pestañas: una parte cada vez, por la dirección; atrás funciona.
+  const visibleParts = () => evaluate(`[...document.querySelectorAll('section[data-part]:not([hidden])')].map((s) => s.dataset.part).join()`);
+  ok('now: only the part named in the address shows', await visibleParts() === 'in-progress' && await evaluate(`document.querySelector('.tabs [aria-current]').dataset.tab`) === 'in-progress');
+  await evaluate(`document.querySelector('[data-tab="parked"]').click()`);
+  await until(async () => await visibleParts() === 'parked', 'the tab to change');
+  await evaluate(`history.back()`);
+  await until(async () => await visibleParts() === 'in-progress', 'back to bring the previous tab');
+  ok('now: a tab opens its part and back returns to the one before', true);
+  await go(`${url}now.html`);
+  ok('now: with nothing in the address, "Para decidir"', await visibleParts() === 'decide');
+  await evaluate(`location.hash = '#in-progress'`);
+  await until(async () => await visibleParts() === 'in-progress', 'the address to open its tab');
+  await evaluate(`location.hash = '#t-sufijo'`);
+  await until(async () => await visibleParts() === 'decide', 'a link to a point to open its tab');
+  ok('now: a link to a point opens the tab that holds it', true);
+  await go(`${url}index.html`);
+  await evaluate(`document.querySelector('.panel a[href="now.html#in-progress"]').click()`);
+  await until(async () => (await evaluate(`document.documentElement.dataset.page`)) === 'now' && await visibleParts() === 'in-progress', 'the index link to land on its tab');
+  ok('index: "Ver cómo va cada uno" lands on the "En marcha" tab', true);
 
   // Al día sola: cambia el dato, la página se rehace y recarga.
   await go(`${url}items.html`);

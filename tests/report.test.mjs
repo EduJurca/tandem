@@ -14,6 +14,7 @@ const TMP = mkdtempSync(join(tmpdir(), 'tandem-report-test-'));
 process.env.TANDEM_DATA_DIR = join(TMP, 'data');  // antes de cargar los módulos: el CLI escribe ahí
 
 const { loadReport, validate } = await import('../scripts/report-model.mjs');
+const { workingAgents, sessionsDirOf } = await import('../scripts/report-agents.mjs');
 const { renderSite, writeSite } = await import('../scripts/report-render.mjs');
 const { createReportServer } = await import('../scripts/report-server.mjs');
 const { main } = await import('../scripts/report.mjs');
@@ -88,6 +89,8 @@ process.stdout.write('[report model]\n');
   ok('an unknown step status is rejected', has(errorsOf(minimal(), { plan: { steps: [{ title: 'Paso', status: 'en marcha' }] } }), 'done, doing, todo'));
   ok('a quoted paragraph can be marked as the team\'s reply', errorsOf(minimal({ task: { asks: 'a', change: 'b', quote: ['pide', { text: 'hecho', reply: true }] } })).length === 0);
   ok('a quoted paragraph without text is rejected', has(errorsOf(minimal({ task: { asks: 'a', change: 'b', quote: [{ reply: true }] } })), 'task.quote'));
+  const tab = exampleToday(); tab.points[1].id = 'done';
+  ok('a point cannot be named like a tab of the page', has(errorsOf(example(), tab), 'name of a tab'));
   const lost = exampleToday(); lost.points[0].item = 'nope';
   ok('a point can only show an item of the report', has(errorsOf(example(), lost), 'not an item of the report'));
   const clash = exampleToday(); clash.points[0].id = 'fac-01';
@@ -95,9 +98,52 @@ process.stdout.write('[report model]\n');
   const ghost = exampleToday(); ghost.points[0].resolved = ['fac-01'];
   ok('a point can only link to items that are resolved', has(errorsOf(example(), ghost), 'not a resolved item'));
 
+  // Volver a preguntar: la vuelta nombra la pregunta contestada, que tiene que estar guardada.
+  const again = exampleToday();
+  again.points[1] = { ...again.points[1], id: 't-subir-2', thread: [{ answer: 't-subir', reply: 'Subo sólo el front.', date: '2027-01-02T09:40' }] };
+  const savedOnce = { 't-subir': { id: 't-subir', question: '¿Subo?', option: 2, option_text: 'Todavía no', text: 'el back no', date: '2027-01-02T09:35:00' } };
+  ok('a round of a thread needs the saved answer it replies to', has(errorsOf(example(), again), 'no saved answer for "t-subir"') && validate(example(), again, TMP, savedOnce).errors.length === 0);
+  const sameId = exampleToday(); sameId.points[1].thread = [{ answer: 't-subir', reply: 'x' }];
+  ok('the question asked again needs a new id', has(validate(example(), sameId, TMP, savedOnce).errors, 'needs a new id'));
+  const said = exampleToday(); said.decided[0].answer = 'nope';
+  ok('a decided line can only quote a saved answer', has(errorsOf(example(), said), 'no saved answer for "nope"'));
+
   writeFileSync(join(dir, 'report.json'), '{');
   const broken = loadReport(dir);
   ok('broken JSON is an error with the file name, not a crash', broken.errors.length === 1 && broken.errors[0].startsWith('report.json: is not valid JSON'));
+}
+
+// ----- los agentes en marcha -----
+process.stdout.write('[report agents]\n');
+const PROJECT = join(TMP, 'el proyecto');
+const AGENTS_ENV = { CLAUDE_CONFIG_DIR: join(TMP, 'claude') };
+{
+  const now = Date.parse('2027-01-01T10:10:00Z');
+  const subagents = join(sessionsDirOf(PROJECT, AGENTS_ENV), 'sesion-1', 'subagents');
+  mkdirSync(subagents, { recursive: true });
+  const agent = (id, meta, ...lines) => {
+    const log = lines.length ? lines : [{ type: 'user', timestamp: '2027-01-01T10:00:00Z', message: 'el encargo entero' }];
+    writeFileSync(join(subagents, `agent-${id}.meta.json`), JSON.stringify(meta));
+    writeFileSync(join(subagents, `agent-${id}.jsonl`), `${log.map((l) => JSON.stringify(l)).join('\n')}\n{"otra":"línea"}\n`);
+  };
+  // El registro empieza con lo heredado de la conversación que lo lanzó, con la hora de ella.
+  agent('a1', { description: 'Revisar las remesas' },
+    { type: 'attachment', timestamp: '2027-01-01T09:00:00Z' }, { type: 'attachment', timestamp: '2027-01-01T09:00:00Z' },
+    { type: 'user', timestamp: '2027-01-01T10:05:00Z' }, { type: 'assistant', timestamp: '2027-01-01T10:06:00Z' });
+  agent('a2', { description: 'Capturar las pantallas' });
+  agent('a3', { description: 'Ya terminó', finished: true });
+  agent('a4', {});
+  writeFileSync(join(subagents, 'agent-a5.meta.json'), '{ a medio escribir');
+  const found = workingAgents([PROJECT], { env: AGENTS_ENV, now: Date.now() });
+  ok('the project folder maps to its sessions folder', sessionsDirOf('/Users/x/Mi proyecto', AGENTS_ENV).endsWith('-Users-x-Mi-proyecto'));
+  ok('working agents are listed oldest first, with their description', found.map((a) => a.what).join('|') === 'Capturar las pantallas|Agente sin descripción|Revisar las remesas');
+  ok('each one says since when, and its last sign of life', found[0].since === '2027-01-01T10:00:00Z' && !Number.isNaN(Date.parse(found[0].last)));
+  ok('since when is its own task, not what it inherited from the session that launched it', found[2].since === '2027-01-01T10:05:00Z');
+  ok('only the description comes out, not what was asked', !JSON.stringify(found).includes('encargo'));
+  ok('a finished agent and a half-written file are left out', !found.some((a) => a.what === 'Ya terminó') && found.length === 3);
+  ok('an agent silent for more than 15 minutes is left out', workingAgents([PROJECT], { env: AGENTS_ENV, now: Date.now() + 16 * 60 * 1000 }).length === 0);
+  ok('a project without sessions, or a path that is not absolute, gives none', workingAgents([join(TMP, 'otro'), 'relativa'], { env: AGENTS_ENV, now }).length === 0);
+  ok('project must be an absolute path', has(errorsOf({ ...minimal(), project: 'relativa/ruta' }), 'project:') && errorsOf({ ...minimal(), project: [PROJECT] }).length === 0);
 }
 
 // ----- las páginas -----
@@ -126,6 +172,23 @@ process.stdout.write('[report render]\n');
   ok('a point shows its item: the source, the screen before with its date, the link to the card',
     /id="t-sufijo"[\s\S]*Lo que dice la fuente, tal cual[\s\S]*La pantalla antes del cambio \(\d\d\/\d\d\/\d{4}\)[\s\S]*items\.html#fac-02[\s\S]*id="t-subir"/.test(linked));
   rmSync(join(dir, 'captures', 'fac-02.png'));
+  ok('Tratando goes in tabs, one part at a time', (linked.match(/<section data-part="[a-z-]+" hidden>/g) || []).length === 4 && linked.includes('<a href="#in-progress" data-tab="in-progress">En marcha <span data-running-count data-lines="1">1</span></a>'));
+  ok('the index links straight to the tab', pages['index.html'].includes('href="now.html#in-progress"') && pages['index.html'].includes('href="now.html#decide"'));
+  // Un punto que se vuelve a preguntar, con dos vueltas, y lo decidido con lo que se dijo.
+  const talk = exampleToday();
+  talk.points[1] = { ...talk.points[1], id: 't-subir-3', thread: [{ answer: 't-subir', reply: 'Subo sólo el front.' }, { answer: 't-subir-2', reply: 'Vale: <espero> al back.', date: '2027-01-02T10:05' }] };
+  talk.decided = [{ n: 3, text: 'Primero.' }, { n: 4, text: 'Último.', answer: 't-subir' }];
+  writeFileSync(join(dir, 'today.json'), JSON.stringify(talk));
+  writeFileSync(join(dir, 'answers.json'), JSON.stringify({ answers: {
+    't-subir': { id: 't-subir', question: '¿Subo?', option: 2, option_text: 'Todavía no', text: 'el back no', date: '2027-01-02T09:35:00' },
+    't-subir-2': { id: 't-subir-2', question: '¿Subo?', option: null, option_text: null, text: '¿y el back?', date: '2027-01-02T10:00:00' } } }));
+  const threaded = renderSite(loadReport(dir));
+  ok('asked again: the last round in sight, what they said and the reply marked new',
+    /<div class="thread"><details><summary>Lo hablado antes \(1\)<\/summary>[\s\S]*Todavía no · «el back no»[\s\S]*<\/details><div class="you"><p class="who">Tú · 02\/01 a las 10:00<\/p><p>«¿y el back\?»<\/p><\/div><div class="me"><p class="who">Te contesto · 02\/01 a las 10:05<span class="new-mark">Nuevo<\/span><\/p><p>Vale: &lt;espero&gt; al back\.<\/p>/.test(threaded['now.html']));
+  ok('asked again: the point and its line on the index are tagged', threaded['now.html'].includes('<span class="new-mark">Te he contestado</span></header>') && threaded['index.html'].includes('</a><span class="new-mark">Te he contestado</span></li>'));
+  ok('decided: the latest on top, with what was said and when', /Último\.<span class="you-said">Dijiste, el 02\/01 a las 9:35: Todavía no · «el back no»<\/span><\/li><li><b>nº 3<\/b>Primero\./.test(threaded['now.html']));
+  writeFileSync(join(dir, 'today.json'), JSON.stringify(exampleToday()));
+  rmSync(join(dir, 'answers.json'));
   ok('first write: four files', writeSite(dir, pages).length === 4);
   ok('second write: nothing changes', writeSite(dir, pages).length === 0);
 
@@ -198,6 +261,14 @@ process.stdout.write('[report server]\n');
   ok('answers are listed', Object.keys((await call('/api/answers')).data.answers).sort().join() === 'fis-01,t-subir,t-sufijo');
   ok('an answer is removed', (await call('/api/answers?id=t-subir', { method: 'DELETE' })).data.removed === 't-subir' && !(await call('/api/answers')).data.answers['t-subir']);
 
+  // Sin proyecto no hay agentes; con él, salen en el estado que piden las páginas.
+  ok('state: no project, no agents', (await call('/api/state')).data.agents.length === 0);
+  process.env.CLAUDE_CONFIG_DIR = AGENTS_ENV.CLAUDE_CONFIG_DIR;
+  writeFileSync(join(dir, 'report.json'), JSON.stringify({ ...example(), project: PROJECT }));
+  server.rebuild();
+  await new Promise((r) => setTimeout(r, 1100));
+  ok('state: the agents working in the report\'s project', (await call('/api/state')).data.agents.map((a) => a.what).join('|') === 'Capturar las pantallas|Agente sin descripción|Revisar las remesas');
+  delete process.env.CLAUDE_CONFIG_DIR;
   const state = (await call('/api/state')).data;
   ok('state: the four pages, the answers and no error', Object.keys(state.pages).join() === 'index,plan,now,items' && state.answers !== '' && state.error === '');
 
@@ -243,6 +314,7 @@ process.stdout.write('[report cli]\n');
   const answers = JSON.parse((await run('answers', 'prueba')).out);
   ok('answers: nothing answered, one question waiting', answers.answered.length === 0 && answers.unanswered.map((u) => u.id).join() === 'fis-01');
   ok('a path works as well as a name', (await run('check', dir)).code === 0);
+  ok('mark-script prints the script that marks a screen', existsSync((await run('mark-script')).out) && (await run('mark-script')).out.endsWith('mark.js'));
   ok('an unknown command fails', (await run('nope')).code === 1);
 }
 
