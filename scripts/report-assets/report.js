@@ -215,6 +215,9 @@
     document.querySelectorAll('.menu .badge').forEach(function (s) { s.hidden = !missing.length; });
     document.querySelectorAll('[data-question]').forEach(function (li) { li.hidden = missing.indexOf(li.dataset.question) < 0; });
     document.querySelectorAll('[data-all-answered]').forEach(function (p) { p.hidden = missing.length > 0; });
+    // Sin nada que contestar, el inicio no manda a contestar: lleva a lo que está en marcha.
+    document.querySelectorAll('[data-go-answer]').forEach(function (a) { a.hidden = !missing.length; });
+    document.querySelectorAll('[data-go-running]').forEach(function (a) { a.hidden = missing.length > 0; });
   }
   // Contestada: la pregunta se recoge. Sólo en las tarjetas; en «Tratando» se queda entera.
   function collapse(form, yes) {
@@ -270,26 +273,49 @@
       if (!m && !text) { say(form, 'Marca una opción o escribe algo antes de guardar.', 'bad'); return; }
       say(form, 'Guardando…', '');
       request('POST', API, { id: id, option: m ? Number(m.value) : null, text: text }).then(function (d) {
-        saved[id] = d.answer; answeredHere[id] = true; fill(form); countAnswers(); paint();
+        saved[id] = d.answer; answeredHere[id] = true; fill(form); hideAnswered(); countAnswers(); paint();
       }).catch(function (err) { say(form, err.message || 'No se ha podido guardar.', 'bad'); });
     });
     form.querySelector('.remove').addEventListener('click', function () {
       request('DELETE', API + '?id=' + encodeURIComponent(id)).then(function () {
-        delete saved[id]; fill(form); say(form, 'Respuesta quitada.', ''); countAnswers(); paint();
+        delete saved[id]; fill(form); hideAnswered(); say(form, 'Respuesta quitada.', ''); countAnswers(); paint();
       }).catch(function (err) { say(form, err.message || 'No se ha podido quitar.', 'bad'); });
     });
   });
-  // En «Tratando», la pregunta de una tarjeta sólo sale mientras espera respuesta (o vuelve por
-  // revisar). La que se contesta aquí mismo se queda a la vista hasta recargar: no desaparece al guardar.
+  // En «Tratando › Para decidir» sólo sale lo que espera respuesta (o vuelve por revisar). Lo que se
+  // contesta aquí mismo se queda a la vista hasta recargar: no desaparece al guardar. Un punto de hoy ya
+  // contestado pasa a «Decidido», arriba, hasta que la sesión lo recoja; la pregunta de una tarjeta se
+  // queda en su tarjeta.
   var answeredHere = {};
   function hideAnswered() {
-    var fromItems = [].slice.call(document.querySelectorAll('.point[data-from-item]'));
-    fromItems.forEach(function (box) {
+    var boxes = [].slice.call(document.querySelectorAll('section[data-part="decide"] .point')), waiting = [];
+    boxes.forEach(function (box) {
       var lost = box.querySelector('.q-lost');
-      box.hidden = box.classList.contains('is-answered') && !box.classList.contains('needs-review') && !(lost && !lost.hidden) && !answeredHere[box.id];
+      var settled = box.classList.contains('is-answered') && !box.classList.contains('needs-review') && !(lost && !lost.hidden);
+      box.hidden = settled && !answeredHere[box.id];
+      if (settled && !box.hasAttribute('data-from-item')) waiting.push(box);
     });
     var none = document.querySelector('[data-nothing-to-decide]');
-    if (none) none.hidden = fromItems.some(function (box) { return !box.hidden; });
+    if (none) none.hidden = boxes.some(function (box) { return !box.hidden; });
+    var list = document.querySelector('[data-answered-waiting]'); if (!list) return;
+    list.textContent = '';
+    waiting.forEach(function (box) {
+      var a = saved[box.id], li = document.createElement('li'), tag = document.createElement('span'), title = document.createElement('span');
+      var told = document.createElement('span'), change = document.createElement('a'), d = new Date(a.date);
+      tag.className = 'waiting-tag'; tag.textContent = 'Contestado, a la espera de que lo coja la sesión';
+      title.className = 'waiting-title'; title.textContent = box.querySelector('h4').textContent;
+      told.className = 'you-said';
+      told.textContent = 'Dijiste' + (isNaN(d) ? '' : ', el ' + pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + ' a las ' + d.getHours() + ':' + pad(d.getMinutes()))
+        + ': ' + [a.option_text, a.text ? '«' + a.text + '»' : ''].filter(Boolean).join(' · ');
+      change.className = 'change'; change.href = '#' + box.id; change.textContent = 'Cambiar la respuesta';
+      // Vuelve a «Para decidir» con su formulario, y ahí se queda hasta recargar.
+      change.addEventListener('click', function () { answeredHere[box.id] = true; hideAnswered(); });
+      li.dataset.waiting = box.id;
+      li.appendChild(tag); li.appendChild(title); li.appendChild(told); li.appendChild(change); list.appendChild(li);
+    });
+    list.hidden = !waiting.length;
+    document.querySelectorAll('[data-nothing-decided]').forEach(function (p) { p.hidden = waiting.length > 0; });
+    document.querySelectorAll('[data-decided-count]').forEach(function (s) { s.textContent = Number(s.dataset.lines) + waiting.length; });
   }
   // Lo guardado en otra pestaña se trae sin pisar lo que se está escribiendo aquí.
   function load(keepTouched) {
@@ -298,8 +324,11 @@
       saved = d.answers || {};
       forms.forEach(function (f) { if (touched.indexOf(f) < 0) fill(f); });
       hideAnswered(); countAnswers(); paint();
+      // Al entrar sin decir a qué parte y sin nada que contestar, se abre «En marcha».
+      if (!opened) { opened = true; if (tabs.length && !location.hash && !document.querySelector('section[data-part="decide"] .point:not([hidden])')) showPart('in-progress'); }
     });
   }
+  var opened = false;
   countAnswers();
   load(false).catch(function () {
     // Abierta sin su servidor: se ve todo, pero no se puede guardar.
@@ -369,8 +398,8 @@
   // ----- «Tratando» en pestañas: una parte cada vez. La dirección dice cuál (now.html#in-progress), así
   // que el botón de atrás funciona; un enlace a un punto abre la pestaña que lo contiene y baja hasta él.
   var tabs = [].slice.call(document.querySelectorAll('.tabs [data-tab]'));
-  function showPart() {
-    var hash = location.hash.slice(1), part = 'decide', target = null;
+  function showPart(fallback) {
+    var hash = location.hash.slice(1), part = fallback || 'decide', target = null;
     if (tabs.some(function (a) { return a.dataset.tab === hash; })) part = hash;
     else if (hash && (target = document.getElementById(hash)) && target.closest('section[data-part]')) part = target.closest('section[data-part]').dataset.part;
     else target = null;
@@ -380,7 +409,7 @@
     });
     if (target) target.scrollIntoView({ block: 'start' });
   }
-  if (tabs.length) { window.addEventListener('hashchange', showPart); showPart(); }
+  if (tabs.length) { window.addEventListener('hashchange', function () { showPart(); }); showPart(); }
 
   function look() {
     if (document.hidden) return;

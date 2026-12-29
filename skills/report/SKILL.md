@@ -116,8 +116,11 @@ reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
 - **Plan de hoy** (`plan.html`) and **Tratando** (`now.html`): from the optional `today.json` — what
   blocks the work, the plan's steps, the points to decide now (each one a question), what is in
   progress, decided or parked. The questions that go inside an item show there too, under "Para
-  decidir", while they wait for an answer, and count on the index and on the bar: the person answers
-  in either place. Once answered they stay on their card only. Tratando shows
+  decidir", and count on the index and on the bar: the person answers in either place. "Para decidir"
+  only lists what waits for an answer: once answered, a point of `today.json` moves to "Decidido" as
+  "Contestado, a la espera de que lo coja la sesión" (with what was said and a way to change it), and
+  an item's question stays on its card. So read the answers and move each point to `decided` yourself:
+  until then the person sees it as not picked up. Tratando shows
   one part at a time, in tabs with their counts; link to
   one with `now.html#decide`, `#in-progress`, `#decided`, `#parked` or `#done`, or to a point with
   `now.html#<id>`.

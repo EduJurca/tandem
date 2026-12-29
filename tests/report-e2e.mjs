@@ -201,6 +201,13 @@ try {
   await go(`${url}now.html`);
   await until(() => evaluate(`document.querySelector('#fis-01').hidden`), 'the answered question of a card to leave Tratando');
   ok('now: an answered question of a card is not listed, and the tab counts what waits', await evaluate(`!document.querySelector('#t-sufijo').hidden && document.querySelector('[data-tab="decide"] span').textContent === document.querySelector('.menu .badge').textContent`));
+  // Un punto de hoy ya contestado sale de «Para decidir» y espera en «Decidido», con lo que se dijo.
+  ok('now: an answered point of today leaves «Para decidir» too', await evaluate(`document.querySelector('#t-subir').hidden`));
+  ok('now: and waits in «Decidido», on top, with what was said', await evaluate(`(() => { const li = document.querySelector('[data-answered-waiting] li'); return !li.closest('ul').hidden && li.dataset.waiting === 't-subir' && li.querySelector('.waiting-tag').textContent === 'Contestado, a la espera de que lo coja la sesión' && /^Dijiste, el \\d\\d\\/\\d\\d a las \\d+:\\d\\d: /.test(li.querySelector('.you-said').textContent) && document.querySelector('[data-tab="decided"] span').textContent === String(Number(document.querySelector('[data-tab="decided"] span').dataset.lines) + 1); })()`));
+  await evaluate(`location.hash = '#decided'`);
+  await evaluate(`document.querySelector('[data-answered-waiting] .change').click()`);
+  await until(() => evaluate(`!document.querySelector('#t-subir').hidden && !document.querySelector('section[data-part="decide"]').hidden`), '«Cambiar la respuesta» to bring the point back');
+  ok('now: «Cambiar la respuesta» brings the point back to «Para decidir» with its form', await evaluate(`!!document.querySelector('#t-subir form.q input:checked')`));
   await go(`${url}items.html`);
   ok('items: and its card shows it answered', await evaluate(`document.querySelector('#fis-01').classList.contains('is-answered') && document.querySelector('.progress [data-answered]').textContent === 'Contestadas 1 de 1'`));
   await evaluate(`(() => { const f = document.querySelector('#fis-01 form.q'); f.querySelector('.edit').click(); f.querySelector('.remove').click(); })()`);
@@ -223,6 +230,22 @@ try {
   await evaluate(`(() => { const f = document.querySelector('#t-subir-2 form.q'); f.querySelector('input[value="1"]').click(); f.requestSubmit(); })()`);
   await until(() => evaluate(`document.querySelector('#t-subir-2').classList.contains('is-answered')`), 'the new question to be answered');
   ok('now: answering the new question takes the marks away', await evaluate(`[...document.querySelectorAll('#t-subir-2 .new-mark')].every((n) => n.hidden)`));
+
+  // Con todo contestado: Tratando abre «En marcha» y el inicio lleva a lo que está en marcha.
+  const pendingIds = await evaluate(`document.querySelector('.menu').dataset.questions.split(' ').filter(Boolean)`);
+  // (sin la aclaración posterior del ejemplo, que haría volver un punto «por revisar»)
+  for (const p of today.points) delete p.clarification;
+  writeFileSync(todayFile, JSON.stringify(today, null, 2));
+  for (const id of pendingIds) await evaluate(`fetch('api/answers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: ${JSON.stringify(id)}, text: 'vale' }) }).then((r) => r.ok)`);
+  await go(`${url}now.html`);
+  await until(() => evaluate(`!document.querySelector('section[data-part="in-progress"]').hidden`), 'Tratando to open on «En marcha» when nothing waits');
+  ok('now: with nothing to answer, Tratando opens on «En marcha»', await evaluate(`document.querySelector('[data-tab="in-progress"]').getAttribute('aria-current') === 'true' && document.querySelector('[data-tab="decide"] span').textContent === '0'`));
+  await evaluate(`location.hash = '#decide'`);
+  await until(() => evaluate(`!document.querySelector('section[data-part="decide"]').hidden`), 'the «Para decidir» tab');
+  ok('now: «Para decidir» says there is nothing to decide', await evaluate(`!document.querySelector('[data-nothing-to-decide]').hidden && !document.querySelector('section[data-part="decide"] .point:not([hidden])')`));
+  await go(`${url}index.html`);
+  ok('index: with nothing to answer, the link goes to what is in progress', await evaluate(`document.querySelector('[data-go-answer]').hidden && !document.querySelector('[data-go-running]').hidden && !document.querySelector('[data-all-answered]').hidden`));
+  for (const id of pendingIds) await evaluate(`fetch('api/answers?id=' + encodeURIComponent(${JSON.stringify(id)}), { method: 'DELETE' }).then((r) => r.ok)`);
 
   // Marcar una pantalla antes de capturarla: recuadro y texto, y se quita.
   await go(`${url}index.html`);

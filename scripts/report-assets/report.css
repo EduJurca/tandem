@@ -226,6 +226,12 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 .thread .me{background:#fffbe8;border:1px solid #e3d59a;border-radius:8px;padding:8px 14px;margin-left:32px}
 .thread summary{cursor:pointer;font-size:.86rem;font-weight:600;color:var(--muted)}.thread details>div{display:grid;gap:8px;margin-top:8px}
 .you-said{display:block;color:var(--muted);font-size:.86rem;margin-top:2px}
+/* En «Decidido»: lo contestado en la página que la sesión aún no ha recogido. */
+.waiting-session{margin-bottom:10px}
+.waiting-session li{border-left:4px solid var(--ok-fg)}
+.waiting-tag{background:var(--ok-bg);color:var(--ok-fg);border-radius:999px;font-size:.75rem;font-weight:600;padding:2px 8px;margin-right:8px;white-space:nowrap}
+.waiting-title{font-weight:600}
+.waiting-session .change{display:inline-block;margin-top:4px;font-size:.86rem;font-weight:600}
 .see{margin:8px 0 0;font-size:.88rem}.see a{color:var(--button);font-weight:600}
 .n-src{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
 .plain-list{margin:0 0 6px;padding:0;list-style:none;display:grid;gap:6px}
