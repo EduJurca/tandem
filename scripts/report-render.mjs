@@ -67,10 +67,10 @@ function quote(item, dir, open) {
 
 // La verificación contra el código: qué se leyó y qué se encontró, o que no se leyó.
 function checkRows(item) {
-  if (item.kind === 'unchecked') return '<dt>Verificado en el código</dt><dd class="unverified">Sin verificar: no se ha leído el código.</dd>';
+  if (item.kind === 'unchecked') return '<div><dt>Verificado en el código</dt><dd class="unverified">Sin verificar: no se ha leído el código.</dd></div>';
   if (!item.check) return '';
   const files = (item.check.files || []).map((f) => `<code>${esc(f)}</code>`).join(', ');
-  return `<dt>Verificado en el código</dt><dd>${item.check.found ? `${esc(item.check.found)} ` : ''}<span class="files">${files}</span></dd>`;
+  return `<div><dt>Verificado en el código</dt><dd>${item.check.found ? `${esc(item.check.found)} ` : ''}<span class="files">${files}</span></dd></div>`;
 }
 
 function card(item, dir) {
@@ -78,21 +78,21 @@ function card(item, dir) {
   const q = item.question;
   const partly = item.resolved?.remaining ? item.resolved : null;
   const today = todayShot(dir, id);
-  const head = [
+  // Arriba, lo que identifica a la tarjeta: es lo único que queda a la vista cuando se pliega.
+  const tags = [
     `<span class="kind k-${item.kind}">${esc(KINDS[item.kind])}</span>`,
     item.status !== 'open' ? `<span class="status status-${item.status}">${esc(STATUS_CHIP[item.status])}</span>` : '',
     partly ? '<span class="res-state partly">Resuelto en parte</span>' : '',
-    `<span class="grp">${esc(item.group)}</span>`,
-    item.task.ref ? `<span class="ref">${esc(item.task.ref)}</span>` : '',
     q ? '<span class="answered" hidden>Contestada</span>' : '',
     item.clarification ? '<span class="review" hidden>Aclarada después de tu respuesta</span>' : '',
-    `<span class="id">${esc(id)}</span>`,
   ].join('');
-  // Con captura de hoy, dos columnas: lo pedido y la fuente a la izquierda; la captura, la aclaración y
-  // la pregunta a la derecha. Sin ella, una debajo de otra.
+  const meta = `<span class="grp">${esc(item.group)}</span>`
+    + (item.task.ref ? `<span class="ref">${esc(item.task.ref)}</span>` : '') + `<span class="id">${esc(id)}</span>`;
+  // Con algo a la derecha (la captura, la aclaración o la pregunta), dos columnas. Sin nada, lo
+  // pedido, lo que hay que cambiar y la verificación se reparten a lo ancho.
   const left = [
-    `<dl><dt>Qué pide</dt><dd>${esc(item.task.asks)}</dd>`,
-    `<dt>${item.kind === 'decide' ? 'Qué queda abierto' : 'Qué hay que cambiar'}</dt><dd>${esc(item.task.change)}</dd>`,
+    `<dl><div><dt>Qué pide</dt><dd>${esc(item.task.asks)}</dd></div>`,
+    `<div><dt>${item.kind === 'decide' ? 'Qué queda abierto' : 'Qué hay que cambiar'}</dt><dd>${esc(item.task.change)}</dd></div>`,
     checkRows(item),
     '</dl>',
     partly ? `<p class="done-note">Ya hecho el ${esc(partly.date)}: ${esc(partly.done)} <a href="#r_${esc(id)}">Ver antes y ahora</a></p>` : '',
@@ -109,9 +109,10 @@ function card(item, dir) {
     item.capture?.screen ? `<span><b>Pantalla:</b> ${esc(item.capture.screen)}</span>` : '',
     item.capture?.route ? `<span><b>Dirección:</b> <code>${esc(item.capture.route)}</code></span>` : '',
   ].join('');
-  return `<article class="card${today ? ' has-shot' : ''}" id="${esc(id)}" data-group="${esc(item.group)}" data-kind="${item.kind}" data-status="${item.status}"`
+  return `<article class="card${today ? ' has-shot' : ''}${right ? ' has-side' : ''}" id="${esc(id)}" data-group="${esc(item.group)}" data-kind="${item.kind}" data-status="${item.status}"`
     + `${q ? ' data-q' : ''}${item.clarification ? ` data-clarified="${esc(item.clarification.date)}"` : ''}>`
-    + `<header class="head">${head}</header><h4>${esc(item.title)}</h4>`
+    + '<div class="top"><button type="button" class="fold" aria-expanded="true" aria-label="Plegar o desplegar la tarjeta"></button>'
+    + `<header class="head"><span class="tags">${tags}</span><span class="meta">${meta}</span></header><h4>${esc(item.title)}</h4></div>`
     + `<div class="body"><div class="left">${left}</div><div class="right">${right}</div></div>`
     + (foot ? `<footer class="foot">${foot}</footer>` : '') + '</article>';
 }
@@ -238,7 +239,7 @@ ${summaryTable(report)}
 </header>
 </div>
 <nav class="filters" aria-label="Filtros"><div class="wrap">
-<div class="row line"><button type="button" id="fold" aria-expanded="true" aria-controls="filters-body">Filtros</button><p id="count" aria-live="polite"></p><span class="active" id="active"></span><button type="button" id="clear" hidden>Quitar filtros</button><span class="answered-count" data-answered>Contestadas 0 de ${withQuestion}</span></div>
+<div class="row line"><button type="button" id="fold" aria-expanded="true" aria-controls="filters-body">Filtros</button><p id="count" aria-live="polite"></p><span class="active" id="active"></span><button type="button" id="clear" hidden>Quitar filtros</button><button type="button" id="fold-all">Plegar todas</button><button type="button" id="unfold-all">Desplegar todas</button><span class="answered-count" data-answered>Contestadas 0 de ${withQuestion}</span></div>
 <div id="filters-body">
 <div class="row"><span class="label">Estado</span>${statusButtons}</div>
 <div class="row"><span class="label">Grupo</span>${groupButtons}</div>

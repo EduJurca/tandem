@@ -111,9 +111,39 @@
     document.getElementById('go-unanswered').addEventListener('click', function () {
       setFilter('q', 'unanswered');
       var first = document.querySelector('.card[data-q]:not([hidden])');
-      if (first) first.scrollIntoView({ block: 'start' });
+      if (first) { foldCard(first, false); saveFolded(); first.scrollIntoView({ block: 'start' }); }
     });
     paint();
+  }
+
+  // ----- Tarjetas plegables: plegada, una línea con lo que la identifica. Se recuerda por reporte.
+  var foldKey = 'report-folded:' + document.title, folded = {};
+  try { (JSON.parse(localStorage.getItem(foldKey)) || []).forEach(function (id) { folded[id] = true; }); } catch (_) { /* nada guardado */ }
+  function foldCard(card, yes) {
+    card.classList.toggle('folded', yes);
+    card.querySelector('.fold').setAttribute('aria-expanded', yes ? 'false' : 'true');
+    if (yes) folded[card.id] = true; else delete folded[card.id];
+  }
+  function saveFolded() {
+    try { localStorage.setItem(foldKey, JSON.stringify(Object.keys(folded))); } catch (_) { /* sin almacenamiento: no se recuerda */ }
+  }
+  // Llegar a una tarjeta por su enlace la despliega.
+  function reveal() {
+    var target = location.hash ? document.getElementById(location.hash.slice(1)) : null;
+    if (target && target.classList.contains('card') && target.classList.contains('folded')) { foldCard(target, false); saveFolded(); }
+  }
+  cards.forEach(function (card) {
+    if (folded[card.id]) foldCard(card, true);
+    card.querySelector('.top').addEventListener('click', function (ev) {
+      if (ev.target.closest('a')) return;
+      foldCard(card, !card.classList.contains('folded')); saveFolded();
+    });
+  });
+  if (nav) {
+    document.getElementById('fold-all').addEventListener('click', function () { cards.forEach(function (c) { foldCard(c, true); }); saveFolded(); });
+    document.getElementById('unfold-all').addEventListener('click', function () { cards.forEach(function (c) { foldCard(c, false); }); saveFolded(); });
+    window.addEventListener('hashchange', reveal);
+    reveal();
   }
 
   // ----- Preguntas: lo contestado se lee del servidor al abrir y se guarda con «Guardar».

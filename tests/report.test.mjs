@@ -113,7 +113,9 @@ process.stdout.write('[report render]\n');
   ok('four pages', Object.keys(pages).join() === 'index.html,plan.html,now.html,items.html');
   ok('text from the data is escaped', !pages['items.html'].includes('<script>alert(1)') && pages['items.html'].includes('&lt;script&gt;alert(1)'));
   ok('the title is escaped in <title> and <h1>', pages['items.html'].includes('<h1>Título con &quot;comillas&quot; &amp; &lt;b&gt;</h1>'));
-  ok('the item with captures/<id>.png shows it', /id="fac-01"[^>]*>/.test(pages['items.html']) && pages['items.html'].includes('class="card has-shot" id="fac-01"'));
+  ok('the item with captures/<id>.png shows it', /id="fac-01"[^>]*>/.test(pages['items.html']) && pages['items.html'].includes('class="card has-shot has-side" id="fac-01"'));
+  ok('a card with nothing beside it is laid out across the width', /class="card" id="cfg-01"/.test(pages['items.html']));
+  ok('every card can be folded: a button, and what identifies it on top', (pages['items.html'].match(/<div class="top"><button type="button" class="fold"/g) || []).length === 5);
   ok('every card carries the check against the code or says there was none',
     pages['items.html'].includes('La tabla sólo busca por texto') && pages['items.html'].includes('Sin verificar: no se ha leído el código.'));
   ok('the pages carry no reference to the data files', !/report\.json|answers\.json/.test(pages['items.html'].replace(/<script>[\s\S]*<\/script>/, '')));
