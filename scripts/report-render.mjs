@@ -59,7 +59,7 @@ function clarification(c) {
 
 // La tarea tal como llegó: sus palabras y la captura que traía.
 function quote(item, dir, open) {
-  const parts = (item.task.quote || []).map((p) => `<p>${esc(p)}</p>`);
+  const parts = (item.task.quote || []).map((p) => (typeof p === 'string' ? `<p>${esc(p)}</p>` : `<p${p.reply ? ' class="reply"' : ''}>${esc(p.text)}</p>`));
   if (item.capture?.source) parts.push(shot(dir, item.capture.source, 'Captura que acompaña a la tarea en la fuente', { cls: 'src' }));
   if (!parts.length) return '';
   return `<details class="quote"${open ? ' open' : ''}><summary>Lo que dice la fuente, tal cual</summary><div class="quote-body">${parts.join('')}</div></details>`;
@@ -305,7 +305,22 @@ ${steps ? `<section class="plan"><ol>${steps}</ol></section>` : '<p class="empty
 </main>`;
 }
 
-function point(p, dir) {
+// El punto del reporte del que sale una pregunta de hoy: lo que dice la fuente, cómo estaba la
+// pantalla (con la fecha de la captura) y el enlace a su tarjeta.
+function pointItem(item, dir) {
+  if (!item) return '';
+  const rel = todayShot(dir, item.id);
+  let figure = '';
+  if (rel) {
+    const d = statSync(join(dir, rel)).mtime;
+    figure = `<figure class="shot"><figcaption>La pantalla antes del cambio (${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()})</figcaption>`
+      + '<button type="button" class="zoom" aria-label="Ampliar la captura">'
+      + `<img loading="lazy" alt="Captura de la pantalla antes del cambio" src="${esc(rel)}?v=${Math.floor(d.getTime() / 1000)}"></button></figure>`;
+  }
+  return `${quote(item, dir, true)}${figure}<p class="see"><a href="items.html#${esc(item.id)}">Ver su tarjeta en Pendientes →</a></p>`;
+}
+
+function point(p, dir, items) {
   const see = (p.resolved || []).map((id) => `<p class="see"><a href="items.html#r_${esc(id)}">Ver cómo quedó, antes y ahora (${esc(id)}) →</a></p>`).join('');
   // La propuesta va dentro de la pregunta; a la izquierda, lo que hay hoy.
   return `<article class="point" id="${esc(p.id)}"${p.clarification ? ` data-clarified="${esc(p.clarification.date)}"` : ''}>`
@@ -313,7 +328,8 @@ function point(p, dir) {
     + '<span class="answered" hidden>Contestada</span>'
     + (p.clarification ? '<span class="review" hidden>Aclarada después de tu respuesta</span>' : '') + '</header>'
     + `<h4>${esc(p.title)}</h4>`
-    + `<div><dl class="txt"><dt>Cómo está</dt><dd>${esc(p.now)}</dd></dl>${see}${p.clarification ? clarification(p.clarification) : ''}</div>`
+    + `<div><dl class="txt"><dt>Cómo está</dt><dd>${esc(p.now)}</dd></dl>${p.clarification ? clarification(p.clarification) : ''}`
+    + `${pointItem(items.get(p.item), dir)}${see}</div>`
     + `${questionForm(p.id, { ...p.question, context: p.proposal }, dir)}</article>`;
 }
 
@@ -323,6 +339,7 @@ const lines = (list) => (list.length
 
 function nowPage({ dir, report, today }) {
   const resolved = report.items.filter((it) => it.resolved);
+  const items = new Map(report.items.map((it) => [it.id, it]));
   const rows = resolved.map((it) => `<tr><td>${hasN(it.task.n) ? esc(it.task.n) : '—'}</td><td>${esc(it.group)}</td>`
     + `<td>${esc(it.title)}${it.resolved.remaining ? ` <i>Queda: ${esc(it.resolved.remaining)}</i>` : ''}</td>`
     + `<td><a href="items.html#r_${esc(it.id)}">Ver antes y ahora</a></td></tr>`).join('');
@@ -338,7 +355,7 @@ function nowPage({ dir, report, today }) {
 </header>
 ${blocker(today)}
 <section><h2>Para decidir</h2>
-${today.points.map((p) => point(p, dir)).join('\n') || '<p class="empty-state">Nada por decidir ahora.</p>'}
+${today.points.map((p) => point(p, dir, items)).join('\n') || '<p class="empty-state">Nada por decidir ahora.</p>'}
 </section>
 <section id="in-progress"><h2>En marcha</h2><p class="sub">Decidido y haciéndose ahora.</p>${lines(today.in_progress)}</section>
 <section><h2>Decidido, sin nada que hacer</h2>${lines(today.decided)}</section>
@@ -353,7 +370,7 @@ function menu(current, today) {
   const links = SECTIONS.map(([key, file, label]) => `<a href="${file}"${key === current ? ' aria-current="page"' : ''}>${esc(label)}`
     + (key === 'now' ? `<span class="badge" data-unanswered title="Preguntas sin contestar"${ids.length ? '' : ' hidden'}>${ids.length}</span>` : '')
     + '</a>').join('');
-  return `<nav class="menu" aria-label="Apartados" data-questions="${esc(ids.join(' '))}"><div class="wrap"><strong class="brand">TANDEM REPORTES</strong>${links}</div></nav>`;
+  return `<nav class="menu" aria-label="Apartados" data-questions="${esc(ids.join(' '))}"><div class="wrap"><a class="brand" href="index.html" title="Ir a Inicio">TANDEM REPORTES</a>${links}</div></nav>`;
 }
 
 function shell(key, title, body, loaded) {

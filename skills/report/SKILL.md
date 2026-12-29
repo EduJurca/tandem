@@ -18,7 +18,10 @@ item; do not merge two requests, do not split one.
 
 1. **The task** — what is asked, in the requester's terms (`task.asks`), and what has to change for it
    to be done (`task.change`). Keep where it comes from (`task.ref`, `task.n`) and, when it helps, the
-   original words untouched (`task.quote`).
+   original words untouched (`task.quote`). A source often holds the request AND what the team answered
+   to it (in many review documents, a whole paragraph in colour): the answer is not the request. Quote
+   it as `{ "text": "…", "reply": true }` and the page labels it "Respuesta del equipo". If it says the
+   thing is done, read the code: when it is, the item does not go in; when it is not quite, it is `claimed`.
 2. **The related capture** — the screen the task is about. If the source brought a screenshot next to
    the request, that is the item's `capture.source`. Then take the screen as it is today with tandem's
    browser and file it as `captures/<id>.png`. Say where it is (`capture.screen`, `capture.route`) and
@@ -102,7 +105,7 @@ item; do not merge two requests, do not split one.
         "asks": "Poder filtrar las facturas por un rango de números y de fechas.",
         "change": "Añadir «desde / hasta» a la cabecera de la tabla.",
         "ref": "Revisión de diciembre · punto 1", "n": 1,
-        "quote": ["The request as written, one paragraph per entry."]
+        "quote": ["The request as written, one paragraph per entry.", { "text": "What the team answered.", "reply": true }]
       },
       "capture": {
         "screen": "Facturación › Facturas", "route": "/billing/invoices",
@@ -133,7 +136,7 @@ as "to review".
   "plan": { "title": "Plan de hoy", "steps": [{ "title": "…", "text": "…", "detail": ["…"], "status": "done" }] },
   "points": [
     { "id": "t-sufijo", "n": 2, "group": "Facturación", "title": "…", "now": "How it is.", "proposal": "What you propose.",
-      "question": { "text": "¿…?", "options": ["Sí", "No"] }, "resolved": ["fac-02"] }
+      "question": { "text": "¿…?", "options": ["Sí", "No"] }, "item": "fac-02", "resolved": ["fac-02"] }
   ],
   "in_progress": [{ "n": 2, "text": "…", "short": "for the index" }],
   "decided": [{ "n": 3, "text": "…" }],
@@ -143,6 +146,8 @@ as "to review".
 ```
 
 A step's `status` is `done`, `doing` or `todo` (default). Point ids and item ids share one space.
+A point's `item` is the id of the item the question comes from: under the question the page shows what
+the source says, the screen before the change with the date of its capture, and a link to the card.
 
 ## Rules
 
