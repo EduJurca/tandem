@@ -29,31 +29,63 @@
   function checked(form) { return form.querySelector('input[type=radio]:checked'); }
   function boxOf(form) { return form.closest('.card,.point'); }
 
-  // ----- Filtros (sólo en «Pendientes»): sin ningún botón marcado se ve todo; pulsar el marcado lo desmarca.
+  // ----- Vistas y filtros (sólo en «Pendientes»). Una vista es una pregunta de quien revisa; los
+  // desplegables y el buscador la afinan. Todo se combina.
   var nav = document.querySelector('.filters');
-  var state = { status: '', group: '', kind: '', q: '' };
+  var search = document.getElementById('search');
+  var state = { view: 'all', group: '', kind: '', status: '', text: '' };
   var cards = [].slice.call(document.querySelectorAll('.card'));
   var resolved = [].slice.call(document.querySelectorAll('.resolved'));
-
-  function passGroupKind(el) {
-    return (!state.group || el.dataset.group === state.group) && (!state.kind || el.dataset.kind === state.kind);
+  var VIEWS = {
+    all: function () { return true; },
+    unanswered: function (c) { return c.hasAttribute('data-q') && !saved[c.id]; },
+    answered: function (c) { return c.hasAttribute('data-q') && !!saved[c.id]; },
+    review: function (c) { return c.classList.contains('needs-review'); },
+    open: function (c) { return c.dataset.status === 'open'; },
+    'no-shot': function (c) { return !c.classList.contains('has-shot'); },
+    unchecked: function (c) { return c.dataset.kind === 'unchecked'; },
+    resolved: function () { return false; }
+  };
+  // Sin mayúsculas ni tildes: «facturacion» encuentra «Facturación».
+  function plain(text) { return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function textOf(el) {
+    if (el.plainText === undefined) {
+      el.plainText = plain([el.id.replace(/^r_/, ''), el.querySelector('.head').textContent, el.querySelector('h4').textContent, el.querySelector('dl').textContent].join(' '));
+    }
+    return el.plainText;
   }
-  function passQuestion(el) {
-    if (!state.q) return true;
-    if (state.q === 'review') return el.classList.contains('needs-review');
-    if (!el.hasAttribute('data-q')) return false;
-    return (state.q === 'answered') === !!saved[el.id];
+  function passCommon(el) {
+    return (!state.group || el.dataset.group === state.group) && (!state.kind || el.dataset.kind === state.kind)
+      && (!state.text || textOf(el).indexOf(state.text) >= 0);
+  }
+  function showActive() {
+    var chips = [];
+    ['group', 'kind', 'status'].forEach(function (name) {
+      var select = nav.querySelector('select[data-filter="' + name + '"]');
+      select.classList.toggle('on', !!state[name]);
+      if (state[name]) chips.push([name, select.options[select.selectedIndex].textContent.replace(/ \(\d+\)$/, '')]);
+    });
+    if (state.text) chips.push(['text', '«' + search.value.trim() + '»']);
+    var box = document.getElementById('active');
+    box.textContent = '';
+    chips.forEach(function (chip) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.dataset.clear = chip[0];
+      b.textContent = chip[1] + ' ×'; b.setAttribute('aria-label', 'Quitar el filtro ' + chip[1]);
+      box.appendChild(b);
+    });
+    document.getElementById('clear').hidden = !chips.length && state.view === 'all';
   }
   function paint() {
     if (!nav) return;
     var visible = 0, resVisible = 0;
     cards.forEach(function (c) {
-      var ok = (!state.status || state.status === c.dataset.status) && passGroupKind(c) && passQuestion(c);
+      var ok = VIEWS[state.view](c) && (!state.status || c.dataset.status === state.status) && passCommon(c);
       c.hidden = !ok; if (ok) visible++;
     });
-    // Las cajas de resueltos no llevan pregunta: con un filtro de preguntas no salen.
+    // Las cajas de resueltos salen con todo a la vista o en su propia vista, y sin filtro de estado.
     resolved.forEach(function (r) {
-      var ok = (!state.status || state.status === 'resolved') && !state.q && passGroupKind(r);
+      var ok = (state.view === 'all' || state.view === 'resolved') && !state.status && passCommon(r);
       r.hidden = !ok; if (ok) resVisible++;
     });
     document.querySelectorAll('.group').forEach(function (g) {
@@ -64,43 +96,59 @@
       s.hidden = s.querySelectorAll('.card:not([hidden]),.resolved:not([hidden])').length === 0;
     });
     var text = visible === cards.length ? 'Se ven las ' + visible + ' pendientes' : 'Se ven ' + visible + ' de ' + cards.length + ' pendientes';
-    if (resolved.length === 1) text += resVisible ? ' y el resuelto' : ' y no el resuelto';
-    else if (resolved.length) text += resVisible === resolved.length ? ' y los ' + resVisible + ' resueltos' : ' y ' + resVisible + ' de ' + resolved.length + ' resueltos';
+    // Los resueltos sólo se nombran cuando alguno está a la vista.
+    if (resVisible && resolved.length === 1) text += ' y el resuelto';
+    else if (resVisible) text += resVisible === resolved.length ? ' y los ' + resVisible + ' resueltos' : ' y ' + resVisible + ' de ' + resolved.length + ' resueltos';
     document.getElementById('count').textContent = text + '.';
+    showActive();
+  }
+  function setView(view) {
+    state.view = view;
+    nav.querySelectorAll('[data-view]').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.dataset.view === view ? 'true' : 'false');
+      if (b.dataset.view === view) b.hidden = false;
+    });
+    paint();
   }
   function setFilter(name, value) {
     state[name] = value;
-    document.querySelectorAll('[data-filter="' + name + '"]').forEach(function (b) {
-      b.setAttribute('aria-pressed', value && b.dataset.value === value ? 'true' : 'false');
-    });
-    // Con la barra plegada, lo filtrado se lee en una línea: «Facturación · Falta».
-    var pressed = [].slice.call(document.querySelectorAll('[data-filter][aria-pressed="true"]')).map(function (b) {
-      return b.firstChild.textContent.trim();
-    });
-    document.getElementById('active').textContent = pressed.length ? 'Filtrado: ' + pressed.join(' · ') : '';
-    document.getElementById('clear').hidden = !pressed.length;
+    if (name === 'text') { if (!value) search.value = ''; } else nav.querySelector('select[data-filter="' + name + '"]').value = value;
     paint();
   }
-  function clearFilters() { Object.keys(state).forEach(function (k) { setFilter(k, ''); }); }
+  function clearFilters() {
+    ['group', 'kind', 'status', 'text'].forEach(function (name) { state[name] = ''; });
+    search.value = '';
+    nav.querySelectorAll('select[data-filter]').forEach(function (select) { select.value = ''; });
+    setView('all');
+  }
   if (nav) {
-    var fold = document.getElementById('fold');
-    var setFolded = function (yes) {
-      nav.classList.toggle('folded', yes); fold.setAttribute('aria-expanded', yes ? 'false' : 'true');
-      try { localStorage.setItem('report-filters-folded', yes ? '1' : '0'); } catch (_) { /* sin almacenamiento: no se recuerda */ }
-    };
-    fold.addEventListener('click', function () { setFolded(!nav.classList.contains('folded')); });
-    try { setFolded(localStorage.getItem('report-filters-folded') !== '0'); } catch (_) { setFolded(true); }
     // Lo que miden las dos barras, para que un salto a una tarjeta no la deje debajo.
     var measure = function () {
       document.documentElement.style.setProperty('--nav-h', (nav.offsetHeight + document.querySelector('.menu').offsetHeight) + 'px');
     };
     if (window.ResizeObserver) new ResizeObserver(measure).observe(nav);
     measure();
+    nav.querySelectorAll('[data-view]').forEach(function (b) {
+      // Pulsar la vista marcada vuelve a «Todo».
+      b.addEventListener('click', function () { setView(b.getAttribute('aria-pressed') === 'true' ? 'all' : b.dataset.view); });
+    });
+    nav.querySelectorAll('select[data-filter]').forEach(function (select) {
+      select.addEventListener('change', function () { setFilter(select.dataset.filter, select.value); });
+    });
+    search.addEventListener('input', function () { state.text = plain(search.value.trim()); paint(); });
     document.getElementById('clear').addEventListener('click', clearFilters);
-    document.querySelectorAll('[data-filter]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        setFilter(b.dataset.filter, b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.value);
-      });
+    document.getElementById('active').addEventListener('click', function (ev) {
+      var chip = ev.target.closest('[data-clear]'); if (chip) setFilter(chip.dataset.clear, '');
+    });
+    // La tabla de arriba también filtra: un número es «ese grupo en ese estado».
+    document.addEventListener('click', function (ev) {
+      var cell = ev.target.closest('.cell'); if (!cell) return;
+      var kind = cell.dataset.cellState || '';
+      clearFilters();
+      state.group = cell.dataset.cellGroup;
+      nav.querySelector('select[data-filter="group"]').value = state.group;
+      if (kind === 'resolved') setView('resolved'); else setFilter('status', kind);
+      nav.scrollIntoView({ block: 'start' });
     });
     // Un enlace a una caja que los filtros tienen oculta los quita antes de saltar.
     document.addEventListener('click', function (ev) {
@@ -109,7 +157,7 @@
       if (target && target.closest('[hidden]')) clearFilters();
     });
     document.getElementById('go-unanswered').addEventListener('click', function () {
-      setFilter('q', 'unanswered');
+      clearFilters(); setView('unanswered');
       var first = document.querySelector('.card[data-q]:not([hidden])');
       if (first) { foldCard(first, false); saveFolded(); first.scrollIntoView({ block: 'start' }); }
     });
@@ -148,7 +196,10 @@
 
   // ----- Preguntas: lo contestado se lee del servidor al abrir y se guarda con «Guardar».
   function setCount(name, n) {
-    var s = document.querySelector('[data-q-count="' + name + '"]'); if (s) s.textContent = n;
+    var s = document.querySelector('[data-q-count="' + name + '"]'); if (!s) return;
+    s.textContent = n;
+    // Una vista a cero no sale, salvo que sea la que se está mirando.
+    var view = s.closest('[data-view]'); view.hidden = n === 0 && state.view !== view.dataset.view;
   }
   function countAnswers() {
     var n = forms.filter(function (f) { return saved[f.dataset.id]; }).length, total = forms.length;

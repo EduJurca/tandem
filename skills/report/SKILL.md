@@ -84,8 +84,8 @@ item; do not merge two requests, do not split one.
 - **Plan de hoy** (`plan.html`) and **Tratando** (`now.html`): from the optional `today.json` — what
   blocks the work, the plan's steps, the points to decide now (each one a question), what is in
   progress, decided or parked.
-- **Pendientes** (`items.html`): every item as a card, with filters by status, group, kind and
-  questions, and the resolved ones on top.
+- **Pendientes** (`items.html`): every item as a card, the resolved ones on top. A bar of views (to
+  answer, open, without a capture, unchecked, resolved), filters by group, kind and status, a search box.
 
 ## `report.json`
 

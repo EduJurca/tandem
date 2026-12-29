@@ -130,11 +130,29 @@ try {
   ok('items: the answer is written to answers.json', saved && saved.option === 2 && saved.option_text === 'No: se queda como está' && saved.text === 'de momento');
   ok('items: the answered question collapses and counts', await evaluate(`document.querySelector('#fis-01 form.q').classList.contains('collapsed') && document.querySelector('.progress [data-answered]').textContent === 'Contestadas 1 de 1'`));
 
-  await evaluate(`document.querySelector('[data-filter="kind"][data-value="missing"]').click()`);
-  ok('items: the kind filter leaves one card', await evaluate(`document.querySelectorAll('.card:not([hidden])').length`) === 1);
+  // Vistas y filtros.
+  const shown = () => evaluate(`[...document.querySelectorAll('.card:not([hidden])')].map((c) => c.id).join()`);
+  const pick = (name, value) => evaluate(`(() => { const s = document.querySelector('select[data-filter="${name}"]'); s.value = '${value}'; s.dispatchEvent(new Event('change')); })()`);
+  ok('items: the views bar is in sight, with its numbers', await evaluate(`(() => { const v = document.querySelector('[data-view="open"]'); return v.offsetHeight > 0 && v.textContent.trim() === 'Abiertas 3'; })()`));
+  ok('items: a view at zero is not shown', await evaluate(`document.querySelector('[data-view="review"]').hidden && !document.querySelector('[data-view="answered"]').hidden`));
+  await evaluate(`document.querySelector('[data-view="answered"]').click()`);
+  ok('items: the "answered" view leaves the answered card', await shown() === 'fis-01');
+  await evaluate(`document.querySelector('[data-view="no-shot"]').click()`);
+  ok('items: the "no capture" view leaves those without one', await shown() === 'fac-02,lab-01,cfg-01,fis-01');
+  await pick('kind', 'claimed');
+  ok('items: a view and a filter combine', await shown() === 'cfg-01');
+  ok('items: what is filtered shows as a chip', await evaluate(`document.querySelector('#active .chip').textContent`) === 'Se da por hecho ×');
+  await evaluate(`document.querySelector('#active .chip').click()`);
+  ok('items: the chip removes its filter', await shown() === 'fac-02,lab-01,cfg-01,fis-01');
   await evaluate(`document.querySelector('#clear').click()`);
-  await evaluate(`document.querySelector('[data-filter="q"][data-value="answered"]').click()`);
-  ok('items: the "answered" filter leaves the answered card', await evaluate(`[...document.querySelectorAll('.card:not([hidden])')].map((c) => c.id).join()`) === 'fis-01');
+  ok('items: "Quitar filtros" goes back to everything', await evaluate(`document.querySelectorAll('.card:not([hidden])').length`) === 5 && await evaluate(`document.querySelector('[data-view="all"]').getAttribute('aria-pressed')`) === 'true');
+  await evaluate(`(() => { const s = document.getElementById('search'); s.value = 'FACTURACION'; s.dispatchEvent(new Event('input')); })()`);
+  ok('items: the search ignores case and accents', await shown() === 'fac-01,fac-02');
+  await evaluate(`document.querySelector('#clear').click()`);
+  await evaluate(`document.querySelector('.summary .cell[data-cell-group="Configuración"][data-cell-state="closed"]').click()`);
+  ok('items: a number of the summary table filters by its group and state', await shown() === 'cfg-01' && await evaluate(`document.querySelector('select[data-filter="status"]').value`) === 'closed');
+  await evaluate(`document.querySelector('.summary th .cell[data-cell-group="Facturación"]').click()`);
+  ok('items: a group of the summary table filters by it', await shown() === 'fac-01,fac-02');
   await evaluate(`document.querySelector('#clear').click()`);
 
   await evaluate(`(() => { const f = document.querySelector('#fis-01 form.q'); f.querySelector('.edit').click(); f.querySelector('.remove').click(); })()`);
