@@ -32,7 +32,7 @@ done it moves to "Resueltos" with the screen before and after, what was done and
 | Inicio | The day at a glance: what blocks the work, the questions waiting for you, the plan, what is in progress |
 | Plan de hoy | The steps of the day: done, in progress or pending |
 | Tareas | What is open right now, one part at a time in tabs: to decide (each point with its question, and the questions that go inside an item), in progress, decided, parked, done |
-| Pendientes | Every item as a card across the width. A bar of views with their counts (to answer, open, without a capture, unchecked, resolved), filters by group, kind and status, and a search box; the numbers of the summary table filter too. A card folds to one line (kind, title, group, reference, id); what you fold is remembered |
+| Pendientes | On top, a summary: the report's intro and a table with how many items each group has in each status, whose numbers lead to them. Scrolling down lands on the list: every item as a card across the width, in tabs by status with their counts (open, closed or waiting, deferred, someone else's, resolved, all; and to answer, while something waits), filters by group and kind, and a search box. Ten per section and a button for the rest. A card folds to one line (kind, title, group, reference, id); what you fold is remembered, and the tab and the group go in the address |
 
 When the report says which project it is about (`project` in `report.json`), "En marcha" lists the
 Claude Code agents working there at that moment — only their short description, when they started, how

@@ -2,6 +2,7 @@
 // partir del modelo ya validado. Cada página lleva dentro sus estilos y su guion: se abre sola.
 // Todo el texto que viene de los datos pasa por esc().
 
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -165,26 +166,29 @@ function countBy(list, key) {
   return out;
 }
 
-// Por grupo, en qué está cada punto: resuelto, abierto, cerrado o a la espera, aplazado o de otro.
+// Por grupo, en qué está cada punto: resuelto, abierto, cerrado o a la espera, aplazado o de otro. Cada
+// número es un enlace a la pestaña de ese estado con ese grupo elegido.
 function summaryTable(report) {
   const columns = [['resolved', 'Resueltos'], ...Object.entries(STATUSES)];
   const count = countBy(report.items, (it) => `${it.group}\n${stateOf(it)}`);
   const at = (group, key) => count.get(`${group}\n${key}`) || 0;
+  const link = (view, group, text, title) => `<a class="cell" href="items.html?${esc(new URLSearchParams({ view, ...(group ? { group } : {}) }).toString())}" title="${esc(title)}">${esc(text)}</a>`;
   const head = columns.map(([k, label]) => `<th scope="col" class="c-${k}">${esc(label)}</th>`).join('');
   const rows = report.groups.map((g) => {
-    // Cada número es un botón: filtra las tarjetas por ese grupo y ese estado.
-    const cells = columns.map(([k, label]) => `<td class="c-${k}">${at(g, k)
-      ? `<button type="button" class="cell" data-cell-group="${esc(g)}" data-cell-state="${k}" title="Ver ${esc(label.toLowerCase())} de ${esc(g)}">${at(g, k)}</button>` : '·'}</td>`).join('');
+    const cells = columns.map(([k, label]) => `<td class="c-${k}">${at(g, k) ? link(k, g, at(g, k), `Ver ${label.toLowerCase()} de ${g}`) : '·'}</td>`).join('');
     const total = columns.reduce((sum, [k]) => sum + at(g, k), 0);
-    return `<tr><th scope="row"><button type="button" class="cell" data-cell-group="${esc(g)}" title="Ver sólo ${esc(g)}">${esc(g)}</button></th>${cells}<td class="tot">${total}</td></tr>`;
+    return `<tr><th scope="row">${total ? link('all', g, g, `Ver todo lo de ${g}`) : esc(g)}</th>${cells}<td class="tot">${total}</td></tr>`;
   }).join('');
-  const foot = columns.map(([k]) => `<td class="tot c-${k}">${report.groups.reduce((sum, g) => sum + at(g, k), 0)}</td>`).join('');
+  const foot = columns.map(([k, label]) => {
+    const n = report.groups.reduce((sum, g) => sum + at(g, k), 0);
+    return `<td class="tot c-${k}">${n ? link(k, '', n, `Ver ${label.toLowerCase()}`) : n}</td>`;
+  }).join('');
   return '<div class="table-wrap"><table class="summary">'
     + `<thead><tr><th scope="col">Grupo</th>${head}<th scope="col">Total</th></tr></thead><tbody>${rows}</tbody>`
-    + `<tfoot><tr><th scope="row">Total</th>${foot}<td class="tot">${report.items.length}</td></tr></tfoot></table></div>`;
+    + `<tfoot><tr><th scope="row">Total</th>${foot}<td class="tot">${link('all', '', report.items.length, 'Ver todo')}</td></tr></tfoot></table></div>`;
 }
 
-// «De las 12: 3 resueltas y 5 abiertas; ...»: la misma frase en el inicio y en «Pendientes».
+// «De las 12: 3 resueltas y 5 abiertas; ...»: la misma frase en Inicio y en el resumen de «Pendientes».
 function countsSentence(report) {
   const by = countBy(report.items, stateOf);
   const n = (k) => by.get(k) || 0;
@@ -193,20 +197,23 @@ function countsSentence(report) {
     + `${n('deferred')} aplazada${n('deferred') === 1 ? '' : 's'} y ${n('other')} que lleva otra persona.`;
 }
 
-// Una vista es una pregunta de quien revisa («¿qué me toca contestar?»), con su número. Las que
-// están a cero no salen; las que dependen de las respuestas las pone al día el guion de la página.
-function viewButton(key, label, n, attr = '') {
-  return `<button type="button" data-view="${key}" aria-pressed="${key === 'all'}"${n === 0 && key !== 'all' ? ' hidden' : ''}>${esc(label)} <span${attr}>${n}</span></button>`;
+// Una pestaña de «Pendientes», con cuántas tiene. Las que están a cero no salen; las que dependen de las
+// respuestas las pone al día el guion de la página.
+function viewTab(key, label, n, { attr = '', also = 0 } = {}) {
+  return `<button type="button" data-view="${key}"${n + also === 0 ? ' hidden' : ''}>${esc(label)} <span${attr}>${n}</span>${also ? `<small>+${also} en parte</small>` : ''}</button>`;
 }
 
+// Los números de cada opción los pone la página: cambian con la pestaña y con los demás filtros.
 function filterSelect(name, label, options) {
   return `<select data-filter="${name}" aria-label="${esc(label)}"><option value="">${esc(label)}</option>`
-    + `${options.map(([value, text, n]) => `<option value="${esc(value)}">${esc(text)} (${n})</option>`).join('')}</select>`;
+    + `${options.map(([value, text]) => `<option value="${esc(value)}">${esc(text)}</option>`).join('')}</select>`;
 }
 
-function groupSection(title, items, dir) {
+// `note`: lo que en una pestaña distingue a este grupo del mismo grupo de otra sección (en «Todo» ya lo
+// dice la banda de la sección).
+function groupSection(title, items, dir, note = '') {
   if (!items.length) return '';
-  return `<section class="group"><h3 class="grp-head">${esc(title)} <span class="n" data-n></span></h3><div class="grid">${items.map((it) => card(it, dir)).join('\n')}</div></section>`;
+  return `<section class="group"><h3 class="grp-head">${esc(title)}${note ? `<span class="in-tab">: ${esc(note)}</span>` : ''} <span class="n" data-n></span></h3><div class="grid">${items.map((it) => card(it, dir)).join('\n')}</div></section>`;
 }
 
 // La cabecera de una sección de «Pendientes»: una banda con el título, cuántas hay a la vista (lo pone
@@ -226,13 +233,10 @@ function itemsPage({ dir, report }) {
   const partly = resolved.filter((it) => it.resolved.remaining).length;
   const withQuestion = pending.filter((it) => it.question).length;
   const byStatus = countBy(pending, (it) => it.status);
-  // Cada número cuenta lo que su filtro enseña. Grupo: las pendientes y los resueltos. Tipo y Estado,
-  // sólo las pendientes: un resuelto conserva el tipo que tenía, pero ya no le falta nada.
-  const byGroup = countBy(items, (it) => it.group);
-  const byKind = countBy(pending, (it) => it.kind);
+  const has = (key, value) => (it) => it[key] === value;
   const changes = pending.filter((it) => it.kind !== 'decide');
   const decide = pending.filter((it) => it.kind === 'decide');
-  const inGroups = (list) => groups.map((g) => groupSection(g, list.filter((it) => it.group === g), dir)).join('');
+  const inGroups = (list, note) => groups.map((g) => groupSection(g, list.filter((it) => it.group === g), dir, note)).join('');
 
   let resolvedSection = '';
   if (resolved.length) {
@@ -240,38 +244,41 @@ function itemsPage({ dir, report }) {
     if (partly) sub += ` y ${partly} en parte: ${partly === 1 ? 'esa sigue' : 'esas siguen'} también entre las pendientes, con lo que queda`;
     sub += '. Cada caja enseña cómo estaba y cómo se ve ahora.';
     resolvedSection = `<section id="resolved" class="sec">${sectionHead('Resueltos', sub)}`
-      + `<div class="resolved-list">${resolved.map((it) => resolvedBox(it, dir)).join('\n')}</div></section>`;
+      // Los resueltos en parte van aparte: cuentan en la pestaña de lo que les queda, no en ésta.
+      + `<div class="resolved-list">${resolved.filter((it) => !it.resolved.remaining).map((it) => resolvedBox(it, dir)).join('\n')}</div>`
+      + (partly ? `<section class="group"><h3 class="grp-head" data-keep>Resueltos en parte <span class="n" data-n></span></h3><div class="resolved-list">${resolved.filter((it) => it.resolved.remaining).map((it) => resolvedBox(it, dir)).join('\n')}</div></section>` : '')
+      + '</section>';
   }
-  const views = viewButton('all', 'Todo', pending.length)
-    + viewButton('unanswered', 'Por contestar', withQuestion, ' data-q-count="unanswered"')
-    + viewButton('answered', 'Contestadas', 0, ' data-q-count="answered"')
-    + viewButton('review', 'Aclaradas por revisar', 0, ' data-q-count="review"')
-    + viewButton('open', 'Abiertas', pending.filter((it) => it.status === 'open').length)
-    + viewButton('no-shot', 'Sin captura', pending.filter((it) => !todayShot(dir, it.id)).length)
-    + viewButton('unchecked', 'Sin verificar', byKind.get('unchecked') || 0)
-    + viewButton('resolved', 'Resueltos', resolved.length);
-  const selects = filterSelect('group', 'Grupo', groups.filter((g) => byGroup.get(g)).map((g) => [g, g, byGroup.get(g)]))
-    + filterSelect('kind', 'Tipo', Object.entries(KINDS).filter(([k]) => byKind.get(k)).map(([k, label]) => [k, label, byKind.get(k)]))
-    + filterSelect('status', 'Estado', Object.entries(STATUSES).filter(([k]) => byStatus.get(k)).map(([k, label]) => [k, label, byStatus.get(k)]));
+  // Una pestaña por estado, como las columnas de la tabla del resumen.
+  const views = viewTab('unanswered', 'Por contestar', withQuestion, { attr: ' data-q-count="unanswered"' })
+    + viewTab('review', 'Aclaradas por revisar', 0, { attr: ' data-q-count="review"' })
+    + Object.entries(STATUSES).map(([k, label]) => viewTab(k, label, byStatus.get(k) || 0)).join('')
+    + viewTab('resolved', 'Resueltos', resolved.length - partly, { also: partly })
+    + viewTab('all', 'Todo', items.length);
+  const selects = filterSelect('group', 'Grupo', groups.filter((g) => items.some(has('group', g))).map((g) => [g, g]))
+    + filterSelect('kind', 'Tipo', Object.entries(KINDS).filter(([k]) => pending.some(has('kind', k))));
   const withShot = items.filter((it) => todayShot(dir, it.id)).length;
 
-  return `<div class="wrap">
+  // Dos pantallas: arriba el resumen y debajo la lista, con sus pestañas. Al bajar se salta de una a otra.
+  return `<section class="screen" id="overview"><div class="wrap">
 <header class="page-head">
 <h1>${esc(report.title)}</h1>
 ${sourceLine(report.source)}
-${report.intro ? `<p class="lead">${esc(report.intro)}</p>` : ''}
-${summaryTable(report)}
-<p class="counts">${countsSentence(report)}${resolved.length ? ' <a href="#resolved">Ver los resueltos</a>' : ''}</p>
 <div class="progress" data-missing-box${withQuestion ? '' : ' hidden'}>
 <strong data-answered>${withQuestion === 1 ? 'Falta 1 por contestar' : `Faltan ${withQuestion} por contestar`}</strong>
 <button type="button" id="go-unanswered">Ver las que faltan</button>
 </div>
 <p class="no-server" id="no-server" hidden>Las respuestas no se pueden guardar: la página se ha abierto sin su servidor.</p>
 </header>
-</div>
-<nav class="filters" aria-label="Vistas y filtros"><div class="wrap">
-<div class="row"><span class="views">${views}</span><span class="tools">${selects}<input type="search" id="search" placeholder="Buscar…" aria-label="Buscar en las tarjetas"></span></div>
-<div class="row line"><p id="count" aria-live="polite"></p><span class="active" id="active"></span><button type="button" id="clear" hidden>Quitar filtros</button><span class="folds"><button type="button" id="fold-all">Plegar todas</button><button type="button" id="unfold-all">Desplegar todas</button></span></div>
+${report.intro ? `<p class="lead">${esc(report.intro)}</p>` : ''}
+${summaryTable(report)}
+<p>${countsSentence(report)}</p>
+<button type="button" class="more" id="go-list">Ver los pendientes ↓</button>
+</div></section>
+<div class="screen" id="list">
+<nav class="filters" aria-label="Pestañas y filtros"><div class="wrap">
+<div class="tabs">${views}</div>
+<div class="row"><span class="tools">${selects}<input type="search" id="search" placeholder="Buscar…" aria-label="Buscar en las tarjetas"></span><span class="active" id="active"></span><button type="button" id="clear" hidden>Quitar filtros</button><p id="count" aria-live="polite"></p><span class="folds"><button type="button" id="fold-all">Plegar todas</button><button type="button" id="unfold-all">Desplegar todas</button></span></div>
 </div></nav>
 <main class="wrap">
 <section id="changes" class="sec">
@@ -280,13 +287,15 @@ ${inGroups(changes)}
 </section>
 <section id="decide" class="sec">
 ${sectionHead('Hay que decidir', 'Lo que espera una respuesta antes de poder hacerse. Cada una lleva su pregunta para contestar aquí mismo, o lo que ya se decidió.')}
-${inGroups(decide)}
+${inGroups(decide, 'hay que decidir')}
 </section>
 ${resolvedSection}
+<p class="empty-state" id="nothing" hidden>Nada con estos filtros.</p>
 <footer class="page-foot">
 <p>${items.length} ${items.length === 1 ? 'punto' : 'puntos'}: ${pending.length} ${pending.length === 1 ? 'pendiente' : 'pendientes'} y ${resolved.length} ${resolved.length === 1 ? 'resuelto' : 'resueltos'} (${partly} en parte) · ${withShot} con captura de hoy.</p>
 </footer>
-</main>`;
+</main>
+</div>`;
 }
 
 function blocker(today) {
@@ -318,9 +327,9 @@ ${blocker(today)}
 ${stepList ? `<ul>${stepList}</ul>` : '<p>Sin plan por ahora.</p>'}<a class="go" href="plan.html">Ver el plan →</a></section>
 <section class="panel p-running"><h2>En marcha</h2><ul data-agents hidden></ul>${doing ? `<ul>${doing}</ul>` : '<p data-nothing-running>Nada ahora mismo.</p>'}
 <a class="go" href="now.html#in-progress">Ver cómo va cada uno →</a></section>
-<section class="panel p-counts"><h2>${esc(report.title)}</h2>
+<section class="panel p-counts"><h2>Pendientes</h2>
 <p>${countsSentence(report)}</p>
-<a class="go" href="items.html">Ver las tarjetas →</a></section>
+<a class="go" href="items.html">Ver los pendientes →</a></section>
 </div>
 </main>`;
 }
@@ -465,9 +474,16 @@ function menu(current, today, report) {
   return `<nav class="menu" aria-label="Apartados" data-questions="${esc(ids.join(' '))}"><div class="wrap"><a class="brand" href="index.html" title="Ir a Inicio">TANDEM REPORTES</a>${links}</div></nav>`;
 }
 
-function shell(key, title, body, loaded) {
+// Cada página lleva la huella de lo que enseña (`data-build`): con ella sabe si el servidor ya tiene otra.
+export const BUILD_RE = /^<!DOCTYPE html>\n<html [^>]*data-build="([0-9a-f]+)"/;
+function shell(...page) {
+  const html = pageHtml(...page);
+  return html.replace('data-build=""', `data-build="${createHash('sha256').update(html).digest('hex').slice(0, 16)}"`);
+}
+
+function pageHtml(key, title, body, loaded) {
   return `<!DOCTYPE html>
-<html lang="es" data-page="${key}">
+<html lang="es" data-page="${key}" data-build="">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

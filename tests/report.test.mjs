@@ -175,6 +175,11 @@ process.stdout.write('[report render]\n');
   ok('a card with nothing beside it is laid out across the width', /class="card" id="cfg-01"/.test(pages['items.html']));
   ok('every card can be folded: a button, and what identifies it on top', (pages['items.html'].match(/<div class="top"><button type="button" class="fold" aria-expanded="true" aria-label="Plegar o desplegar la tarjeta"/g) || []).length === 5);
   ok('what is left to do comes first and the resolved ones last', ['id="changes"', 'id="decide"', 'id="resolved"'].map((k) => pages['items.html'].indexOf(`<section ${k}`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])));
+  // El resumen va encima de la lista, y cada número de su tabla lleva a su estado y su grupo.
+  ok('the summary is above the list on the items page, and it is not on the index', /<section class="screen" id="overview">[\s\S]*<table class="summary">[\s\S]*<\/section>\n<div class="screen" id="list">\n<nav class="filters"/.test(pages['items.html']) && !pages['index.html'].includes('<table class="summary">') && pages['index.html'].includes('<h2>Pendientes</h2>') && pages['index.html'].includes('href="items.html">Ver los pendientes →</a>'));
+  ok('its numbers lead to that status and that group, and its totals to the status', pages['items.html'].includes('href="items.html?view=closed&amp;group=Configuraci%C3%B3n"') && pages['items.html'].includes('href="items.html?view=closed"') && pages['items.html'].includes('href="items.html?view=all"'));
+  const tab = (key) => pages['items.html'].match(new RegExp(`<button type="button" data-view="${key}"( hidden)?>([^<]*) <span[^>]*>(\\d+)</span>(?:<small>([^<]*)</small>)?`))?.slice(1).join('|');
+  ok('a tab per status with the numbers of the table; what is resolved in part counts where it is left', tab('open') === '|Abiertas|3|' && tab('closed') === '|Cerradas o a la espera|1|' && tab('deferred') === ' hidden|Aplazadas|0|' && tab('resolved') === '|Resueltos|0|+1 en parte' && tab('all') === '|Todo|5|');
   ok('every resolved box can be folded too', (pages['items.html'].match(/<article class="resolved[^>]*><div class="top"><button type="button" class="fold"/g) || []).length === (pages['items.html'].match(/<article class="resolved/g) || []).length && pages['items.html'].includes('<article class="resolved'));
   ok('every card carries the check against the code or says there was none',
     pages['items.html'].includes('La tabla sólo busca por texto') && pages['items.html'].includes('Sin verificar: no se ha leído el código.'));
@@ -346,6 +351,12 @@ process.stdout.write('[report server]\n');
   ok('state: the agents working in the report\'s project', (await call('/api/state')).data.agents.map((a) => a.what).join('|') === 'Capturar las pantallas|Agente sin descripción|Revisar las remesas');
   delete process.env.CLAUDE_CONFIG_DIR;
   const state = (await call('/api/state')).data;
+  const stamp = async (page) => (await call(`/${page}.html`)).text.match(/data-build="([0-9a-f]{16})"/)?.[1];
+  ok('state: each page is known by the stamp it carries, so a page can tell that it is old', (await Promise.all(Object.keys(state.pages).map(async (page) => await stamp(page) === state.pages[page]))).every(Boolean));
+  const oldStamp = state.pages.items;
+  writeFileSync(join(dir, 'report.json'), JSON.stringify({ ...example(), project: PROJECT, intro: 'Otra introducción.' }));
+  server.rebuild();
+  ok('state: another content, another stamp; the same content, the same', (await call('/api/state')).data.pages.items !== oldStamp && (await call('/api/state')).data.pages.items === await stamp('items'));
   ok('state: the four pages, the answers and no error', Object.keys(state.pages).join() === 'index,plan,now,items' && state.answers !== '' && state.error === '');
 
   // Datos rotos: se dice, no se corta la conexión y no se pisa nada.

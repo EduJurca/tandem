@@ -127,9 +127,13 @@ reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
   one part at a time, in tabs with their counts; link to
   one with `now.html#decide`, `#in-progress`, `#decided`, `#parked` or `#done`, or to a point with
   `now.html#<id>`.
-- **Pendientes** (`items.html`): every item as a card, the resolved ones last, ten per section and the
-  rest behind a button (with more than ten in all, they come folded). A bar of views (to
-  answer, open, without a capture, unchecked, resolved), filters by group, kind and status, a search box.
+- **Pendientes** (`items.html`): on top, the report's intro and a table of how many items each
+  group has in each status, whose numbers lead to them. Below, every item as a card, in tabs by status ("Abiertas", "Cerradas o a la
+  espera", "Aplazadas", "Las lleva otro", "Resueltos", "Todo", and "Por contestar" while something
+  waits), with filters by group and kind and a search box. Ten per section and the rest behind a
+  button; with more than ten in all, they come folded. Link to a tab and a group with
+  `items.html?view=closed&group=<group>` (`open`, `closed`, `deferred`, `other`, `resolved`, `all`), or
+  to a card with `items.html#<id>`.
 
 ## Notes to the agents
 

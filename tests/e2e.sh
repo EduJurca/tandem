@@ -227,6 +227,8 @@ pkill -f -- "--user-data-dir=$OTHER" 2>/dev/null
 
 echo "[6] reports — the four pages in a headless Chrome of their own (answer, filter, reload)"
 check "report-e2e.mjs green" "TANDEM_CHROME_BIN='$CHROME' node '$HERE/report-e2e.mjs' >/dev/null"
+check "report-e2e-agents.mjs green" "TANDEM_CHROME_BIN='$CHROME' node '$HERE/report-e2e-agents.mjs' >/dev/null"
+check "report-e2e-long.mjs green" "TANDEM_CHROME_BIN='$CHROME' node '$HERE/report-e2e-long.mjs' >/dev/null"
 echo ""
 # CI: job logs need auth to download, annotations are public — ship the Chrome log tail as one.
 if [ "$FAIL" -gt 0 ] && [ -n "${GITHUB_ACTIONS:-}" ]; then
