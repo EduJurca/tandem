@@ -331,6 +331,7 @@
       s.textContent = left;
       if (panel) { panel.querySelector('.go').hidden = !left; panel.querySelector('[data-nothing-left]').hidden = left > 0; }
     });
+    document.querySelectorAll('[data-reviewed]').forEach(function (li) { li.hidden = !!saved[li.dataset.reviewed]; li.parentNode.hidden = !li.parentNode.querySelector('li:not([hidden])'); });
     // Sin nada que contestar, el inicio no manda a contestar: lleva a lo que está en marcha.
     document.querySelectorAll('[data-go-answer]').forEach(function (a) { a.hidden = !missing.length; });
     document.querySelectorAll('[data-go-running]').forEach(function (a) { a.hidden = missing.length > 0; });
@@ -399,7 +400,8 @@
     });
   });
   // ----- «Por revisar»: el visto bueno de lo terminado. «Está bien» se guarda al pulsarlo; «Hay que cambiar
-  // algo» pide decir qué. Contestado se pliega, y al recargar ya no sale: espera en «Decidido».
+  // algo» pide decir qué. Lo que está bien se va de la lista al momento; lo que hay que cambiar se pliega y
+  // se va al recargar. Los dos esperan en «Decidido».
   var verdicts = [].slice.call(document.querySelectorAll('form.verdict'));
   function foldReview(box, yes) {
     box.classList.toggle('folded', yes); box.querySelector('.fold').setAttribute('aria-expanded', yes ? 'false' : 'true');
@@ -424,7 +426,7 @@
     function send(option, text) {
       say(form, 'Guardando…', '');
       request('POST', API, { id: id, option: option, text: text }).then(function (d) {
-        saved[id] = d.answer; answeredHere[id] = true; fillVerdict(form); foldReview(box, true); hideAnswered(); countAnswers();
+        saved[id] = d.answer; answeredHere[id] = option !== 1; fillVerdict(form); foldReview(box, true); hideAnswered(); countAnswers();
       }).catch(function (err) { say(form, err.message || 'No se ha podido guardar.', 'bad'); });
     }
     box.querySelector('.top').addEventListener('click', function () { foldReview(box, !box.classList.contains('folded')); });
@@ -455,7 +457,7 @@
       box.hidden = settled && !answeredHere[box.id];
       if (settled && !box.hasAttribute('data-from-item')) waiting.push(box);
     });
-    // Lo revisado, igual: se queda hasta recargar y espera en «Decidido».
+    // Lo revisado, igual; pero lo que está bien no se queda hasta recargar.
     verdicts.forEach(function (form) {
       var box = form.closest('.to-review');
       box.hidden = !!saved[box.id] && !answeredHere[box.id];

@@ -226,6 +226,11 @@ process.stdout.write('[report render]\n');
   const waiting = renderSite(loadReport(dir));
   ok('finished work goes in «Por revisar», folded, with what was done and its two answers', /<section data-part="review" hidden>[\s\S]*<article class="to-review folded" id="rev-fac-02">[\s\S]*Sin &lt;subir&gt;[\s\S]*Qué se ha hecho[\s\S]*data-option="1">Está bien<[\s\S]*data-option="2">Hay que cambiar algo</.test(waiting['now.html']));
   ok('and not in «Hecho»; the index says how many wait, and they are not questions', !/<section data-part="done" hidden>[\s\S]*#r_fac-02/.test(waiting['now.html']) && waiting['index.html'].includes('Por revisar: <span data-reviews="rev-fac-02">1</span>') && /data-nothing-left>Nada por revisar\.<\/p>/.test(pages['index.html']) && !waiting['index.html'].match(/data-questions="([^"]*)"/)[1].includes('rev-'));
+  // Con contestación: se lee sin abrir la tarea, y el inicio la nombra.
+  writeFileSync(join(dir, 'today.json'), JSON.stringify({ ...talk, review: [{ item: 'fac-02', id: 'rev-fac-02-2', thread: [{ answer: 'rev-fac-02', reply: 'Ya va en gris.' }] }] }));
+  const replied = renderSite(loadReport(dir));
+  ok('a reply on finished work is outside what folds, and the index names it', /<article class="to-review folded" id="rev-fac-02-2">[\s\S]*?Te he contestado[\s\S]*?<\/h4><\/div><div class="thread">[\s\S]*?Ya va en gris\.[\s\S]*?<div class="body">/.test(replied['now.html'])
+    && /<li data-reviewed="rev-fac-02-2"><a href="now\.html#rev-fac-02-2">[^<]+<\/a><span class="new-mark">Te he contestado<\/span><\/li>/.test(replied['index.html']));
   writeFileSync(join(dir, 'today.json'), JSON.stringify(talk));
   const threaded = renderSite(loadReport(dir));
   ok('a task in progress leads to what was asked', threaded['now.html'].includes('Una <a class="asks" href="items.html#fac-01">Ver qué piden</a></li>'));

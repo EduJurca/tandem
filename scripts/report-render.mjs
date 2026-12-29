@@ -307,6 +307,9 @@ const stepState = (s) => `<span class="step-state ${s.status}">${STEP_STATES[s.s
 // «Tareas» y cuentan en el inicio y en la barra, igual que los puntos de hoy.
 const itemQuestions = (report) => report.items.filter((it) => isPending(it) && it.question);
 
+// Lo que lleva contestación, primero.
+const repliedFirst = (review) => [...review.filter((r) => r.thread?.length), ...review.filter((r) => !r.thread?.length)];
+
 // Los ids del visto bueno de lo terminado: con ellos la página sabe cuántos faltan por mirar.
 const reviewIds = (today) => ` data-reviews="${esc(today.review.map(reviewId).join(' '))}"`;
 
@@ -318,6 +321,9 @@ function homePage({ report, today }) {
   const questions = today.points.map((p) => `<li data-question="${esc(p.id)}"><a href="now.html#${esc(p.id)}">${esc(p.title)}</a>${p.thread?.length ? REPLIED : ''}</li>`).join('')
     + itemQuestions(report).map((it) => `<li data-question="${esc(it.id)}"><a href="now.html#${esc(it.id)}">${esc(it.title)}</a></li>`).join('');
   const stepList = steps.map((s) => `<li>${esc(s.title)}${stepState(s)}</li>`).join('');
+  // De lo que hay por revisar, lo que lleva contestación se nombra: la persona la está esperando.
+  const titles = new Map(report.items.map((it) => [it.id, it.title]));
+  const replies = today.review.filter((r) => r.thread?.length).map((r) => `<li data-reviewed="${esc(reviewId(r))}"><a href="now.html#${esc(reviewId(r))}">${esc(titles.get(r.item))}</a>${REPLIED}</li>`).join('');
   // Las tareas en marcha, cinco como mucho: es un vistazo.
   const doing = today.in_progress.slice(0, 5).map((a) => `<li>${hasN(a.n) ? `nº ${esc(a.n)}: ` : ''}${esc(a.short || a.text)}</li>`).join('');
   const rest = today.in_progress.length - 5;
@@ -327,7 +333,7 @@ ${blocker(today)}
 <div class="home">
 <div class="halves"><section class="panel p-line p-answers"><h2>Esperan tu respuesta: <span data-unanswered>${waiting}</span></h2>
 <ul data-question-list${waiting ? '' : ' hidden'}>${questions}</ul><p data-all-answered${waiting ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html#decide" data-go-answer${waiting ? '' : ' hidden'}>Contestar en Tareas →</a><a class="go" href="now.html#in-progress" data-go-running${waiting ? ' hidden' : ''}>Ver lo que está en marcha →</a></section>
-<section class="panel p-line p-review" data-review-panel><h2>Por revisar: <span${reviewIds(today)}>${today.review.length}</span></h2><p data-nothing-left${today.review.length ? ' hidden' : ''}>Nada por revisar.</p><a class="go" href="now.html#review"${today.review.length ? '' : ' hidden'}>Revisar lo hecho →</a></section></div>
+<section class="panel p-line p-review" data-review-panel><h2>Por revisar: <span${reviewIds(today)}>${today.review.length}</span></h2><p data-nothing-left${today.review.length ? ' hidden' : ''}>Nada por revisar.</p><a class="go" href="now.html#review"${today.review.length ? '' : ' hidden'}>Revisar lo hecho →</a>${replies ? `<ul>${replies}</ul>` : ''}</section></div>
 <section class="panel p-plan"><h2>${esc(today.plan.title)}: ${done} de ${steps.length} pasos hechos</h2>
 ${stepList ? `<ul>${stepList}</ul>` : '<p>Sin plan por ahora.</p>'}<a class="go" href="plan.html">Ver el plan →</a></section>
 <section class="panel p-running"><h2>En marcha</h2>${doing ? `<ul>${doing}</ul>${rest > 0 ? `<p class="rest">y ${rest} más</p>` : ''}` : '<p>Nada ahora mismo.</p>'}
@@ -432,14 +438,14 @@ const NOTES_BOXES = `<div class="notes-review" data-answered-notes hidden><h3>Tu
 <div class="notes-review" data-review hidden><h3>Para la revisión</h3><p class="sub">Comentarios que no llegaron a pasarse: quien los iba a recibir terminó antes.</p><ul class="plain-list agents"></ul></div>`;
 
 // Lo terminado que espera el visto bueno: en una línea, y al abrirla lo hecho, el antes y el ahora, y las dos
-// respuestas. Una vuelta anterior («hay que cambiar…») se lee encima.
+// respuestas. Lo que se le contesta a la persona se lee sin abrirla: es lo que está esperando.
 function reviewItem(r, item, dir, answers) {
   const id = reviewId(r);
   return `<article class="to-review folded" id="${esc(id)}"><div class="top"><button type="button" class="fold" aria-expanded="false" aria-label="Abrir o cerrar lo hecho"></button>`
-    + `<header class="head"><span class="tags"><span class="answered" hidden>Contestado</span>${r.thread?.length ? '<span class="new-mark">Cambiado</span>' : ''}</span>`
+    + `<header class="head"><span class="tags"><span class="answered" hidden>Contestado</span>${r.thread?.length ? REPLIED : ''}</span>`
     + `<span class="meta"><span class="grp">${esc(item.group)}</span>${hasN(item.task.n) ? `<span class="n-src">nº ${esc(item.task.n)}</span>` : ''}${r.where ? `<span class="where">${esc(r.where)}</span>` : ''}</span></header>`
-    + `<h4>${esc(item.title)}</h4></div>`
-    + `<div class="body">${thread(r, answers)}${resolvedBody(item, dir, '')}`
+    + `<h4>${esc(item.title)}</h4></div>${thread(r, answers)}`
+    + `<div class="body">${resolvedBody(item, dir, '')}`
     + `<form class="verdict" data-id="${esc(id)}" autocomplete="off"><p class="verdict-ask">¿Está bien cómo quedó?</p>`
     + `<div class="verdict-row"><button type="button" class="yes" data-option="1">${REVIEW_OPTIONS[0]}</button><button type="button" class="no" data-option="2">${REVIEW_OPTIONS[1]}</button>`
     + '<button type="button" class="remove" hidden>Quitar la respuesta</button><span class="q-state" role="status"></span></div>'
@@ -485,7 +491,7 @@ ${[...today.points.map((p) => point(p, dir, items, answers)), ...itemQuestions(r
 ${today.points.length || itemQuestions(report).length ? '<p class="empty-state" data-nothing-to-decide hidden>Nada por decidir ahora.</p>' : ''}
 </section>
 <section data-part="review" hidden><p class="sub">Terminado, a la espera de que lo mires. Nada de esto se sube hasta que digas que está bien.</p>
-${today.review.map((r) => reviewItem(r, items.get(r.item), dir, answers)).join('\n')}
+${repliedFirst(today.review).map((r) => reviewItem(r, items.get(r.item), dir, answers)).join('\n')}
 <p class="empty-state" data-nothing-to-review${today.review.length ? ' hidden' : ''}>Nada por revisar ahora.</p></section>
 <section data-part="in-progress" hidden><p class="sub">Decidido y haciéndose ahora. Con «Añadir Comentario» dejas una aclaración o un detalle a quien lo lleva.</p>
 ${running}

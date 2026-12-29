@@ -257,7 +257,9 @@ answers that are saved like any other, under the id `rev-<item>`:
 
 - "Está bien": push it, and take the line out of `review`. Until then it does not show in "Hecho".
 - "Hay que cambiar algo", with what: fix it, bring `resolved` up to date and put it back with a new `id`
-  (`rev-<item>-2`) and what you changed in `thread`, as when asking again.
+  (`rev-<item>-2`) and what you changed in `thread`, as when asking again. If you do not agree or there
+  is nothing to change, say so there too. It goes first in the list and your reply is read without
+  opening it.
 
 The go-ahead is for that item as shown. It does not cover what you add later.
 
