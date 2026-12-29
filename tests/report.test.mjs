@@ -173,7 +173,7 @@ process.stdout.write('[report render]\n');
   ok('five pages', Object.keys(pages).join() === 'index.html,plan.html,now.html,items.html,agents.html');
   ok('text from the data is escaped', !pages['items.html'].includes('<script>alert(1)') && pages['items.html'].includes('&lt;script&gt;alert(1)'));
   ok('the title is escaped in <title> and <h1>', pages['items.html'].includes('<h1>Título con &quot;comillas&quot; &amp; &lt;b&gt;</h1>'));
-  ok('the item with captures/<id>.png shows it', /id="fac-01"[^>]*>/.test(pages['items.html']) && pages['items.html'].includes('class="card has-shot has-side" id="fac-01"'));
+  ok('the item with captures/<id>.png shows it', /id="fac-01"[^>]*>/.test(pages['items.html']) && /<article class="card" id="fac-01"[\s\S]*?<\/dl>[\s\S]*?<figure class="shot today">[\s\S]*?<\/article>/.test(pages['items.html']));
   ok('a card with nothing beside it is laid out across the width', /class="card" id="cfg-01"/.test(pages['items.html']));
   ok('every card can be folded: a button, and what identifies it on top', (pages['items.html'].match(/<div class="top"><button type="button" class="fold" aria-expanded="true" aria-label="Plegar o desplegar la tarjeta"/g) || []).length === 5);
   ok('what is left to do comes first and the resolved ones last', ['id="changes"', 'id="decide"', 'id="resolved"'].map((k) => pages['items.html'].indexOf(`<section ${k}`)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1])));

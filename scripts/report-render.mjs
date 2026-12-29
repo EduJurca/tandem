@@ -99,34 +99,28 @@ function card(item, dir) {
   ].join('');
   const meta = `<span class="grp">${esc(item.group)}</span>`
     + (item.task.ref ? `<span class="ref">${esc(item.task.ref)}</span>` : '') + `<span class="id">${esc(id)}</span>`;
-  // Con algo a la derecha (la captura, la aclaración o la pregunta), dos columnas. Sin nada, lo
-  // pedido, lo que hay que cambiar y la verificación se reparten a lo ancho.
-  const left = [
-    `<dl><div><dt>Qué pide</dt><dd>${esc(item.task.asks)}</dd></div>`,
-    `<div><dt>${item.kind === 'decide' ? 'Qué queda abierto' : 'Qué hay que cambiar'}</dt><dd>${esc(item.task.change)}</dd></div>`,
-    checkRows(item),
-    '</dl>',
-    partly ? `<p class="done-note">Ya hecho el ${esc(partly.date)}: ${esc(partly.done)} <a href="#r_${esc(id)}">Ver antes y ahora</a></p>` : '',
-    item.note ? `<p class="note">${esc(item.note)}</p>` : '',
-    quote(item, dir, !!q),  // abierto donde hay que contestar: la pregunta se lee con la fuente delante
-    !today && !sourcesOf(item).length ? '<p class="no-shot">Sin captura todavía</p>' : '',
-  ].join('');
-  const right = [
-    today ? shot(dir, today, `Así está hoy: ${item.title}`, { cls: 'today', caption: 'Así está hoy · se amplía al pulsarla' }) : '',
-    item.clarification ? clarification(item.clarification) : '',
-    q ? questionForm(id, q, dir) : '',
-  ].join('');
+  // Siempre igual: arriba, a lo ancho, lo pedido, lo que hay que cambiar y la verificación; luego lo que
+  // haya que leer o contestar; y debajo de todo, la captura.
+  const facts = `<dl><div><dt>Qué pide</dt><dd>${esc(item.task.asks)}</dd></div>`
+    + `<div><dt>${item.kind === 'decide' ? 'Qué queda abierto' : 'Qué hay que cambiar'}</dt><dd>${esc(item.task.change)}</dd></div>${checkRows(item)}</dl>`
+    + (partly ? `<p class="done-note">Ya hecho el ${esc(partly.date)}: ${esc(partly.done)} <a href="#r_${esc(id)}">Ver antes y ahora</a></p>` : '')
+    + (item.note ? `<p class="note">${esc(item.note)}</p>` : '');
+  const source = quote(item, dir, !!q);  // abierto donde hay que contestar: la pregunta se lee con la fuente delante
+  const ask = (item.clarification ? clarification(item.clarification) : '') + (q ? questionForm(id, q, dir) : '');
+  const talk = source && ask ? `<div class="talk"><div>${source}</div><div>${ask}</div></div>` : source + ask;
+  const shots = today ? shot(dir, today, `Así está hoy: ${item.title}`, { cls: 'today', caption: 'Así está hoy · se amplía al pulsarla' })
+    : sourcesOf(item).length ? '' : '<p class="no-shot">Sin captura todavía</p>';
   const foot = [
     item.capture?.screen ? `<span><b>Pantalla:</b> ${esc(item.capture.screen)}</span>` : '',
     item.capture?.route ? `<span><b>Dirección:</b> <code>${esc(item.capture.route)}</code></span>` : '',
     item.capture?.steps ? `<span><b>Cómo llegar:</b> ${esc(item.capture.steps)}</span>` : '',
     item.capture?.mark ? `<span><b>Qué mirar:</b> ${esc(item.capture.mark)}</span>` : '',
   ].join('');
-  return `<article class="card${today ? ' has-shot' : ''}${right ? ' has-side' : ''}" id="${esc(id)}" data-group="${esc(item.group)}" data-kind="${item.kind}" data-status="${item.status}"`
+  return `<article class="card" id="${esc(id)}" data-group="${esc(item.group)}" data-kind="${item.kind}" data-status="${item.status}"`
     + `${q ? ' data-q' : ''}${item.clarification ? ` data-clarified="${esc(item.clarification.date)}"` : ''}>`
     + '<div class="top"><button type="button" class="fold" aria-expanded="true" aria-label="Plegar o desplegar la tarjeta"></button>'
     + `<header class="head"><span class="tags">${tags}</span><span class="meta">${meta}</span></header><h4>${esc(item.title)}</h4></div>`
-    + `<div class="body"><div class="left">${left}</div><div class="right">${right}</div></div>`
+    + `<div class="body">${facts}${talk}${shots}</div>`
     + (foot ? `<footer class="foot">${foot}</footer>` : '') + '</article>';
 }
 
@@ -142,12 +136,10 @@ function resolvedBox(item, dir) {
   const n = r.captures.length;
   const after = r.captures.map((rel, i) => shot(dir, rel, `Ahora${n > 1 ? ` (${i + 1} de ${n})` : ''}: ${item.title}`)).join('')
     || '<p class="no-shot">Sin captura: no hay pantalla donde verlo.</p>';
-  const rows = [
-    `<dt>Qué pedía</dt><dd>${esc(item.task.asks)}</dd>`,
-    `<dt>Qué se ha hecho</dt><dd>${esc(r.done)}</dd>`,
-    partly ? `<dt>Queda</dt><dd>${esc(r.remaining)} <a href="#${esc(id)}">Sigue entre las pendientes</a></dd>` : '',
-    `<dt>Comprobado</dt><dd>${esc(r.checked)}</dd>`,
-  ].join('');
+  // Con el mismo reparto que las tarjetas: arriba lo pedido, lo hecho y cómo se comprobó; debajo, las capturas.
+  const facts = `<dl><div><dt>Qué pedía</dt><dd>${esc(item.task.asks)}</dd></div><div><dt>Qué se ha hecho</dt><dd>${esc(r.done)}</dd></div>`
+    + `<div><dt>Comprobado</dt><dd>${esc(r.checked)}</dd></div></dl>`
+    + (partly ? `<p class="note">Queda: ${esc(r.remaining)} <a href="#${esc(id)}">Sigue entre las pendientes</a></p>` : '');
   return `<article class="resolved${partly ? ' partly' : ''}" id="r_${esc(id)}" data-group="${esc(item.group)}" data-kind="${item.kind}">`
     // Como las tarjetas: arriba lo que lo identifica, y se pliega a una línea.
     + '<div class="top"><button type="button" class="fold" aria-expanded="true" aria-label="Plegar o desplegar el resuelto"></button>'
@@ -155,10 +147,10 @@ function resolvedBox(item, dir) {
     + `<span class="meta"><span class="grp">${esc(item.group)}</span>`
     + (item.task.ref ? `<span class="ref">${esc(item.task.ref)}</span>` : '') + `<span class="id">${esc(id)}</span></span></header>`
     + `<h4>${esc(item.title)}</h4></div>`
-    + `<div class="res-text"><dl>${rows}</dl>${quote(item, dir, false)}`
-    + `<p class="foot">Resuelto el ${esc(r.date)}</p></div>`
+    + `<div class="body">${facts}${quote(item, dir, false)}`
     + `<div class="before-after"><div class="col"><p class="col-label">Antes</p>${before}</div>`
-    + `<div class="col"><p class="col-label">Ahora</p>${after}</div></div></article>`;
+    + `<div class="col"><p class="col-label">Ahora</p>${after}</div></div></div>`
+    + `<p class="foot">Resuelto el ${esc(r.date)}</p></article>`;
 }
 
 function countBy(list, key) {
