@@ -2,6 +2,10 @@
 
 29/12/2026 · Estado: **propuesta, sin programar**
 
+> **Documento temporal: hay que borrarlo.** Al cerrar la revisión se elimina entera la carpeta `docs/investigaciones/`: este
+> `.md`, los que salgan de la revisión, las imágenes y el medidor. Antes, lo que se decida pasa a `docs/reports.md` y
+> `skills/report/SKILL.md`, cuando se programe.
+
 Los reportes son páginas locales donde Claude deja el trabajo y una persona contesta, decide y da el visto bueno.
 Hasta ahora sólo los hemos usado para **resolver errores**. Queremos saber cómo tendrían que funcionar para
 **investigar**: responder una pregunta con fuentes, decir cuánto nos fiamos y proponer qué hacer.
@@ -400,7 +404,9 @@ Quiero una revisión crítica, no un resumen. No programes nada ni abras ninguna
    ha faltado.
 6. Revisa el apartado 6. Mide una sesión tuya con docs/investigaciones/medir-consumo.py, repasa las cuentas y dime qué ahorro no te crees.
    Propón otros, con lo que se podría perder en cada uno.
-7. Devuelve: problemas por orden de importancia, respuestas a las decisiones y la propuesta corregida.
+7. Si dejas la revisión en un .md, que sea dentro de docs/investigaciones/: esa carpeta se borra al cerrar la revisión.
+   No la borres tú.
+8. Devuelve: problemas por orden de importancia, respuestas a las decisiones y la propuesta corregida.
 
 Separa siempre lo que has comprobado de lo que supones.
 ```
