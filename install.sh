@@ -89,7 +89,7 @@ EOF
 
 install_bin_wrappers() {
   local name
-  for name in tandem-browser tandem-cookies tandem-intercept tandem-pdf; do
+  for name in tandem-browser tandem-cookies tandem-intercept tandem-pdf tandem-report; do
     local wrapper="${BIN_DIR}/${name}"
     if [ "$DRY_RUN" -eq 1 ]; then
       log "[dry-run] write wrapper $wrapper"

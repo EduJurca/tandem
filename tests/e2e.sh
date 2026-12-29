@@ -224,6 +224,9 @@ check "stop without STOP_CMD leaves it running" "ext stop | grep -q 'not stoppin
 cdp_gone() { local _; for _ in $(seq 1 20); do cdp_up || return 0; sleep 0.25; done; return 1; }
 check "stop with STOP_CMD stops it" "TANDEM_BROWSER_STOP_CMD=\"\$STOP_CMD\" ext stop | grep -q 'stopped' && cdp_gone"
 pkill -f -- "--user-data-dir=$OTHER" 2>/dev/null
+
+echo "[6] reports — the four pages in a headless Chrome of their own (answer, filter, reload)"
+check "report-e2e.mjs green" "TANDEM_CHROME_BIN='$CHROME' node '$HERE/report-e2e.mjs' >/dev/null"
 echo ""
 # CI: job logs need auth to download, annotations are public — ship the Chrome log tail as one.
 if [ "$FAIL" -gt 0 ] && [ -n "${GITHUB_ACTIONS:-}" ]; then

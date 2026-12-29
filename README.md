@@ -105,6 +105,7 @@ tandem is built on it.
 | `/tandem:browser-start`, `browser-status`, `browser-stop` | Open, check or close the shared Chrome |
 | `/tandem:map` | Create or read the profile of a site |
 | `/tandem:pdf` | Save the tab you are looking at as a PDF or a full-page image |
+| `/tandem:report` | Build and serve a report: a list of requests to review on a local page |
 | `/tandem:intercept` | Record the requests and responses of every tab |
 | `/tandem:cookies` | Export cookies from tandem's Chrome |
 
@@ -123,6 +124,7 @@ Found a vulnerability? See the [security policy](https://github.com/kyros-softwa
 ## Documentation
 
 - [Site memory](docs/site-memory.md): profiles, recipes, and how tandem notices that a site changed
+- [Reports](docs/reports.md): a list of requests as a page to review, decide and follow
 - [Several agents](docs/agents.md): tabs, groups, and handing over a tab
 - [Configuration](docs/configuration.md): environment variables, platforms, using another Chrome
 - [Troubleshooting](docs/troubleshooting.md)

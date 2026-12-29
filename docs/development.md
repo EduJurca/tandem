@@ -32,7 +32,10 @@
   fingerprint, drift, executable selectors, recipes, auto-injection). `page-signals.mjs print` emits the
   canonical evaluate; `selector.mjs` generates the `sel:` values; `recipe.mjs compile` compiles recipes
   to Playwright (`--fast`) or steps (`--step`).
-- **`skills/`** — `tandem` (operating the shared browser) and `map` (site memory).
+- **`scripts/report.mjs`** (`cli/tandem-report`), **`report-model.mjs`**, **`report-render.mjs`**,
+  **`report-server.mjs`**, **`report-assets/`** — reports: what a report is and its minimum requirements,
+  the four pages, and the local server that serves them and saves the answers. Independent of Chrome.
+- **`skills/`** — `tandem` (operating the shared browser), `map` (site memory) and `report` (reports).
 - **`agents/web-navigator.md`** — subagent for heavy extraction without polluting the main context.
 
 ## Development

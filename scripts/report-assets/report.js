@@ -1,0 +1,253 @@
+// report.js — lo que hacen las páginas del reporte en el navegador. Va incrustado en cada una.
+// Un solo guion para las cuatro: cada parte mira si su trozo de página existe.
+(function () {
+  'use strict';
+  var page = document.documentElement.dataset.page;
+  var API = 'api/answers';
+  var saved = {};  // id → respuesta guardada en el servidor
+  var forms = [].slice.call(document.querySelectorAll('form.q'));
+  var pointIds = document.querySelector('.menu').dataset.questions.split(' ').filter(Boolean);
+
+  function request(method, url, body) {
+    var options = { method: method, cache: 'no-store' };
+    if (body) { options.headers = { 'Content-Type': 'application/json' }; options.body = JSON.stringify(body); }
+    return fetch(url, options).then(function (res) {
+      return res.json().then(function (data) {
+        if (!res.ok) throw new Error(data.error || 'No se ha podido guardar.');
+        return data;
+      });
+    });
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function when(iso) {
+    var d = new Date(iso); if (isNaN(d)) return '';
+    return ' el ' + pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' a las ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function say(form, text, cls) {
+    var s = form.querySelector('.q-state'); s.textContent = text; s.className = 'q-state' + (cls ? ' ' + cls : '');
+  }
+  function checked(form) { return form.querySelector('input[type=radio]:checked'); }
+  function boxOf(form) { return form.closest('.card,.point'); }
+
+  // ----- Filtros (sólo en «Pendientes»): sin ningún botón marcado se ve todo; pulsar el marcado lo desmarca.
+  var nav = document.querySelector('.filters');
+  var state = { status: '', group: '', kind: '', q: '' };
+  var cards = [].slice.call(document.querySelectorAll('.card'));
+  var resolved = [].slice.call(document.querySelectorAll('.resolved'));
+
+  function passGroupKind(el) {
+    return (!state.group || el.dataset.group === state.group) && (!state.kind || el.dataset.kind === state.kind);
+  }
+  function passQuestion(el) {
+    if (!state.q) return true;
+    if (state.q === 'review') return el.classList.contains('needs-review');
+    if (!el.hasAttribute('data-q')) return false;
+    return (state.q === 'answered') === !!saved[el.id];
+  }
+  function paint() {
+    if (!nav) return;
+    var visible = 0, resVisible = 0;
+    cards.forEach(function (c) {
+      var ok = (!state.status || state.status === c.dataset.status) && passGroupKind(c) && passQuestion(c);
+      c.hidden = !ok; if (ok) visible++;
+    });
+    // Las cajas de resueltos no llevan pregunta: con un filtro de preguntas no salen.
+    resolved.forEach(function (r) {
+      var ok = (!state.status || state.status === 'resolved') && !state.q && passGroupKind(r);
+      r.hidden = !ok; if (ok) resVisible++;
+    });
+    document.querySelectorAll('.group').forEach(function (g) {
+      var n = g.querySelectorAll('.card:not([hidden])').length;
+      g.hidden = n === 0; var s = g.querySelector('[data-n]'); if (s) s.textContent = '· ' + n;
+    });
+    document.querySelectorAll('main > section').forEach(function (s) {
+      s.hidden = s.querySelectorAll('.card:not([hidden]),.resolved:not([hidden])').length === 0;
+    });
+    var text = visible === cards.length ? 'Se ven las ' + visible + ' pendientes' : 'Se ven ' + visible + ' de ' + cards.length + ' pendientes';
+    if (resolved.length === 1) text += resVisible ? ' y el resuelto' : ' y no el resuelto';
+    else if (resolved.length) text += resVisible === resolved.length ? ' y los ' + resVisible + ' resueltos' : ' y ' + resVisible + ' de ' + resolved.length + ' resueltos';
+    document.getElementById('count').textContent = text + '.';
+  }
+  function setFilter(name, value) {
+    state[name] = value;
+    document.querySelectorAll('[data-filter="' + name + '"]').forEach(function (b) {
+      b.setAttribute('aria-pressed', value && b.dataset.value === value ? 'true' : 'false');
+    });
+    // Con la barra plegada, lo filtrado se lee en una línea: «Facturación · Falta».
+    var pressed = [].slice.call(document.querySelectorAll('[data-filter][aria-pressed="true"]')).map(function (b) {
+      return b.firstChild.textContent.trim();
+    });
+    document.getElementById('active').textContent = pressed.length ? 'Filtrado: ' + pressed.join(' · ') : '';
+    document.getElementById('clear').hidden = !pressed.length;
+    paint();
+  }
+  function clearFilters() { Object.keys(state).forEach(function (k) { setFilter(k, ''); }); }
+  if (nav) {
+    var fold = document.getElementById('fold');
+    var setFolded = function (yes) {
+      nav.classList.toggle('folded', yes); fold.setAttribute('aria-expanded', yes ? 'false' : 'true');
+      try { localStorage.setItem('report-filters-folded', yes ? '1' : '0'); } catch (_) { /* sin almacenamiento: no se recuerda */ }
+    };
+    fold.addEventListener('click', function () { setFolded(!nav.classList.contains('folded')); });
+    try { setFolded(localStorage.getItem('report-filters-folded') !== '0'); } catch (_) { setFolded(true); }
+    // Lo que miden las dos barras, para que un salto a una tarjeta no la deje debajo.
+    var measure = function () {
+      document.documentElement.style.setProperty('--nav-h', (nav.offsetHeight + document.querySelector('.menu').offsetHeight) + 'px');
+    };
+    if (window.ResizeObserver) new ResizeObserver(measure).observe(nav);
+    measure();
+    document.getElementById('clear').addEventListener('click', clearFilters);
+    document.querySelectorAll('[data-filter]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        setFilter(b.dataset.filter, b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.value);
+      });
+    });
+    // Un enlace a una caja que los filtros tienen oculta los quita antes de saltar.
+    document.addEventListener('click', function (ev) {
+      var a = ev.target.closest('a[href^="#"]'); if (!a) return;
+      var target = document.getElementById(a.getAttribute('href').slice(1));
+      if (target && target.closest('[hidden]')) clearFilters();
+    });
+    document.getElementById('go-unanswered').addEventListener('click', function () {
+      setFilter('q', 'unanswered');
+      var first = document.querySelector('.card[data-q]:not([hidden])');
+      if (first) first.scrollIntoView({ block: 'start' });
+    });
+    paint();
+  }
+
+  // ----- Preguntas: lo contestado se lee del servidor al abrir y se guarda con «Guardar».
+  function setCount(name, n) {
+    var s = document.querySelector('[data-q-count="' + name + '"]'); if (s) s.textContent = n;
+  }
+  function countAnswers() {
+    var n = forms.filter(function (f) { return saved[f.dataset.id]; }).length, total = forms.length;
+    document.querySelectorAll('[data-answered]').forEach(function (s) { s.textContent = 'Contestadas ' + n + ' de ' + total; });
+    var bar = document.getElementById('bar'); if (bar) bar.style.width = (total ? 100 * n / total : 0) + '%';
+    setCount('unanswered', total - n); setCount('answered', n);
+    setCount('review', document.querySelectorAll('.card.needs-review').length);
+    var go = document.getElementById('go-unanswered'); if (go) go.hidden = n === total;
+    // Lo de hoy que falta por contestar: en la barra y en el inicio.
+    var missing = pointIds.filter(function (id) { return !saved[id]; });
+    document.querySelectorAll('[data-unanswered]').forEach(function (s) { s.textContent = missing.length; });
+    document.querySelectorAll('.menu .badge').forEach(function (s) { s.hidden = !missing.length; });
+    document.querySelectorAll('[data-question]').forEach(function (li) { li.hidden = missing.indexOf(li.dataset.question) < 0; });
+    document.querySelectorAll('[data-all-answered]').forEach(function (p) { p.hidden = missing.length > 0; });
+  }
+  // Contestada: la pregunta se recoge. Sólo en las tarjetas; en «Tratando» se queda entera.
+  function collapse(form, yes) {
+    var box = boxOf(form), isCard = box.classList.contains('card');
+    if (!isCard) yes = false;
+    form.classList.toggle('collapsed', yes);
+    form.querySelector('.edit').hidden = !yes;
+    form.querySelector('.remove').hidden = yes || !saved[form.dataset.id];
+    form.querySelector('.q-note').classList.toggle('empty', !form.querySelector('textarea').value.trim());
+    if (isCard) box.querySelectorAll('.quote,.clar').forEach(function (d) { d.open = !yes; });
+  }
+  // Pone en el formulario lo guardado (o lo vacía) y marca la caja.
+  function fill(form) {
+    var a = saved[form.dataset.id], box = boxOf(form), lost = form.querySelector('.q-lost');
+    form.querySelectorAll('input[type=radio]').forEach(function (i) {
+      i.checked = !!a && a.option_text != null && i.dataset.text === a.option_text;
+    });
+    form.querySelector('textarea').value = a ? a.text || '' : '';
+    // La opción se reconoce por su texto: si la pregunta cambió después, se dice en vez de marcar otra.
+    var gone = !!a && a.option_text != null && !checked(form);
+    lost.hidden = !gone;
+    lost.textContent = gone ? 'Marcaste «' + a.option_text + '», pero esa opción ya no está. Elige otra y guarda.' : '';
+    box.classList.toggle('is-answered', !!a);
+    // Contestada ANTES de la aclaración: vuelve a salir para mirarla (las dos fechas son ISO locales).
+    var clarified = box.dataset.clarified, review = !!a && !!clarified && a.date < clarified, flag = box.querySelector('.review');
+    box.classList.toggle('needs-review', review); if (flag) flag.hidden = !review;
+    box.querySelector('.answered').hidden = !a;
+    collapse(form, !!a && !review && !gone);
+    say(form, a ? 'Guardada' + when(a.date) + '.' : '', a ? 'ok' : '');
+  }
+  function changed(form) {
+    var a = saved[form.dataset.id], m = checked(form), text = form.querySelector('textarea').value.trim();
+    if (!a) return !!m || text !== '';
+    return (m ? m.dataset.text : null) !== a.option_text || text !== (a.text || '');
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('.q .edit'); if (b) collapse(b.closest('form'), false);
+  });
+  forms.forEach(function (form) {
+    var id = form.dataset.id;
+    function onChange() {
+      var a = saved[id];
+      if (changed(form)) say(form, 'Cambios sin guardar.', 'pending');
+      else say(form, a ? 'Guardada' + when(a.date) + '.' : '', a ? 'ok' : '');
+    }
+    form.addEventListener('change', onChange);
+    form.addEventListener('input', onChange);
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var m = checked(form), text = form.querySelector('textarea').value.trim();
+      if (!m && !text) { say(form, 'Marca una opción o escribe algo antes de guardar.', 'bad'); return; }
+      say(form, 'Guardando…', '');
+      request('POST', API, { id: id, option: m ? Number(m.value) : null, text: text }).then(function (d) {
+        saved[id] = d.answer; fill(form); countAnswers(); paint();
+      }).catch(function (err) { say(form, err.message || 'No se ha podido guardar.', 'bad'); });
+    });
+    form.querySelector('.remove').addEventListener('click', function () {
+      request('DELETE', API + '?id=' + encodeURIComponent(id)).then(function () {
+        delete saved[id]; fill(form); say(form, 'Respuesta quitada.', ''); countAnswers(); paint();
+      }).catch(function (err) { say(form, err.message || 'No se ha podido quitar.', 'bad'); });
+    });
+  });
+  // Lo guardado en otra pestaña se trae sin pisar lo que se está escribiendo aquí.
+  function load(keepTouched) {
+    var touched = keepTouched ? forms.filter(changed) : [];
+    return request('GET', API).then(function (d) {
+      saved = d.answers || {};
+      forms.forEach(function (f) { if (touched.indexOf(f) < 0) fill(f); });
+      countAnswers(); paint();
+    });
+  }
+  countAnswers();
+  load(false).catch(function () {
+    // Abierta sin su servidor: se ve todo, pero no se puede guardar.
+    var warn = document.getElementById('no-server'); if (warn) warn.hidden = false;
+    forms.forEach(function (f) { f.querySelector('button[type=submit]').disabled = true; });
+  });
+
+  // ----- Capturas: se amplían al pulsarlas.
+  var viewer = document.getElementById('viewer'), big = viewer.querySelector('img'), caption = viewer.querySelector('p');
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('.zoom'); if (!b) return;
+    var i = b.querySelector('img'); big.src = i.currentSrc || i.src; big.alt = i.alt; caption.textContent = i.alt;
+    viewer.showModal();
+  });
+  viewer.addEventListener('click', function () { viewer.close(); });
+
+  // ----- Al día sin recargar a mano: cada 2 s pregunta al servidor si la página o las respuestas
+  // han cambiado. Si cambió la página, recarga en el mismo sitio; con algo escrito sin guardar, avisa.
+  var scrollKey = 'report-scroll-' + page, seen = null, notice = null;
+  var y = sessionStorage.getItem(scrollKey);
+  if (y !== null) { sessionStorage.removeItem(scrollKey); window.addEventListener('load', function () { window.scrollTo(0, +y); }); }
+  function reload() { sessionStorage.setItem(scrollKey, String(window.scrollY)); location.reload(); }
+  function warnChanged() {
+    if (notice) return;
+    notice = document.createElement('button'); notice.type = 'button'; notice.className = 'live-notice';
+    notice.textContent = 'Hay cambios en la página. Guarda lo que estás escribiendo y pulsa aquí para verlos.';
+    notice.addEventListener('click', reload); document.body.appendChild(notice);
+  }
+  function showError(message) {
+    var p = document.getElementById('data-error');
+    p.hidden = !message;
+    p.textContent = message ? 'Los datos del reporte tienen un error y la página no se ha rehecho: ' + message : '';
+  }
+  function look() {
+    if (document.hidden) return;
+    fetch('api/state', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+      showError(d.error);
+      if (!seen) { seen = d; return; }
+      if (d.pages[page] !== seen.pages[page]) {
+        seen.pages[page] = d.pages[page];
+        if (forms.some(changed)) warnChanged(); else return reload();
+      }
+      if (d.answers !== seen.answers) { seen.answers = d.answers; load(true).catch(function () {}); }
+    }).catch(function () {});
+  }
+  setInterval(look, 2000); document.addEventListener('visibilitychange', look); look();
+})();

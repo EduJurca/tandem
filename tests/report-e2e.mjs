@@ -1,0 +1,181 @@
+#!/usr/bin/env node
+// report-e2e.mjs — el reporte en un Chrome de verdad (headless, perfil temporal, sin tocar el de
+// tandem): las cuatro páginas cargan sin errores, se contesta y se quita una respuesta, los filtros
+// filtran y la página se rehace sola al cambiar los datos.
+// Uso: node tests/report-e2e.mjs   (TANDEM_CHROME_BIN / TANDEM_CHROME_ARGS como el resto de e2e;
+// REPORT_E2E_SHOTS=<carpeta> guarda una captura de cada página.)
+
+import { spawn } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { browserWsUrl, connect } from '../scripts/cdp.mjs';
+import { createReportServer } from '../scripts/report-server.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const SHOTS = process.env.REPORT_E2E_SHOTS || '';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let pass = 0; let fail = 0;
+function ok(desc, cond) {
+  if (cond) { pass++; process.stdout.write(`  ✓ ${desc}\n`); }
+  else { fail++; process.stdout.write(`  ✗ ${desc}\n`); }
+}
+
+function chromeBin() {
+  if (process.env.TANDEM_CHROME_BIN) return process.env.TANDEM_CHROME_BIN;
+  const candidates = [
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+  ];
+  return candidates.find((c) => existsSync(c)) || null;
+}
+
+async function until(fn, what, ms = 8000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await fn();
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`timeout waiting for: ${what}`);
+    await sleep(100);
+  }
+}
+
+const bin = chromeBin();
+if (!bin) { process.stdout.write('report-e2e: no Chrome found (set TANDEM_CHROME_BIN): skipped\n'); process.exit(0); }
+
+const tmp = mkdtempSync(join(tmpdir(), 'tandem-report-e2e-'));
+const dir = join(tmp, 'report');
+cpSync(join(ROOT, 'examples', 'report'), dir, { recursive: true });
+mkdirSync(join(dir, 'captures'));
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+
+const extra = (process.env.TANDEM_CHROME_ARGS || '--headless=new').split(/\s+/).filter(Boolean);
+const chrome = spawn(bin, [...extra, '--remote-debugging-port=0', `--user-data-dir=${join(tmp, 'profile')}`,
+  '--no-first-run', '--no-default-browser-check', '--disable-gpu', 'about:blank'], { stdio: 'ignore' });
+let server = null;
+let cdp = null;
+
+try {
+  const portFile = join(tmp, 'profile', 'DevToolsActivePort');
+  await until(() => existsSync(portFile) && readFileSync(portFile, 'utf8').includes('\n'), 'Chrome to open its debugging port', 20000);
+  const cdpPort = Number(readFileSync(portFile, 'utf8').split('\n')[0]);
+  cdp = await connect(await browserWsUrl(cdpPort));
+  const { targetId } = await cdp.call('Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await cdp.call('Target.attachToTarget', { targetId, flatten: true });
+  const call = (method, params = {}) => cdp.call(method, params, sessionId);
+  const problems = [];
+  cdp.on('Runtime.exceptionThrown', (p) => problems.push(p.exceptionDetails?.exception?.description || p.exceptionDetails?.text || 'exception'));
+  cdp.on('Log.entryAdded', (p) => { if (p.entry.level === 'error') problems.push(`${p.entry.text} ${p.entry.url || ''}`); });
+  let loaded = 0;
+  cdp.on('Page.loadEventFired', () => { loaded++; });
+  await call('Page.enable'); await call('Runtime.enable'); await call('Log.enable');
+  await call('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
+
+  const evaluate = async (expression) => {
+    const r = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+    return r.result.value;
+  };
+  const go = async (url) => {
+    const before = loaded;
+    await call('Page.navigate', { url });
+    await until(() => loaded > before, `load of ${url}`);
+    await sleep(400);  // la primera lectura de respuestas
+  };
+  const screenshot = async (file) => {
+    const { cssContentSize: size } = await call('Page.getLayoutMetrics');
+    const { data } = await call('Page.captureScreenshot', {
+      format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: size.width, height: Math.min(size.height, 6000), scale: 1 },
+    });
+    writeFileSync(file, Buffer.from(data, 'base64'));
+  };
+
+  // Una «pantalla» de mentira para las capturas del reporte.
+  await go(`data:text/html,${encodeURIComponent('<body style="margin:0;font:28px system-ui;background:#dfe7f1"><div style="padding:60px">Pantalla de ejemplo<br><input style="font:inherit;margin-top:20px" value="Facturas"></div></body>')}`);
+  await call('Emulation.setDeviceMetricsOverride', { width: 900, height: 420, deviceScaleFactor: 1, mobile: false });
+  await screenshot(join(dir, 'captures', 'fac-01.png'));
+  await screenshot(join(dir, 'captures', 'fac-02.after-1.png'));
+  await call('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
+  const reportFile = join(dir, 'report.json');
+  const report = JSON.parse(readFileSync(reportFile, 'utf8'));
+  report.items.find((it) => it.id === 'fac-02').resolved.captures = ['captures/fac-02.after-1.png'];
+  writeFileSync(reportFile, JSON.stringify(report, null, 2));
+
+  server = createReportServer(dir, { port: 0, watchMs: 200 });
+  const { url, errors } = await server.listen();
+  process.stdout.write('[report e2e]\n');
+  ok('the example report builds with its captures', errors.length === 0);
+
+  for (const page of ['index', 'plan', 'now', 'items']) {
+    problems.length = 0;
+    await go(`${url}${page}.html`);
+    ok(`${page}.html loads without errors${problems.length ? `: ${problems.join(' | ')}` : ''}`, problems.length === 0);
+    ok(`${page}.html has the menu with its section marked`, await evaluate(`document.querySelector('.menu a[aria-current=page]')?.getAttribute('href')`) === `${page}.html`);
+    if (SHOTS) await screenshot(join(SHOTS, `${page}.png`));
+  }
+
+  // Pendientes: tarjetas, captura de hoy, verificación y pregunta.
+  ok('items: five pending cards and one resolved box', await evaluate(`document.querySelectorAll('.card').length + '/' + document.querySelectorAll('.resolved').length`) === '5/1');
+  ok('items: the card with a capture shows it', await evaluate(`!!document.querySelector('#fac-01.has-shot .shot.today img') && document.querySelector('#fac-01 .shot.today img').naturalWidth > 0`));
+  ok('items: the check against the code is on the card', await evaluate(`document.querySelector('#fac-01 dl').textContent.includes('Verificado en el código') && document.querySelector('#fac-01 .files').textContent.includes('Invoices.vue')`));
+  ok('items: an unchecked item says so', await evaluate(`document.querySelector('#lab-01 dd.unverified') !== null`));
+  ok('items: before the answer, 0 of 1', await evaluate(`document.querySelector('.progress [data-answered]').textContent`) === 'Contestadas 0 de 1');
+
+  await evaluate(`(() => { const f = document.querySelector('#fis-01 form.q'); f.querySelector('input[value="2"]').click(); f.querySelector('textarea').value = 'de momento'; f.requestSubmit(); })()`);
+  await until(() => evaluate(`document.querySelector('#fis-01').classList.contains('is-answered')`), 'the answer to be saved');
+  const saved = JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8')).answers['fis-01'];
+  ok('items: the answer is written to answers.json', saved && saved.option === 2 && saved.option_text === 'No: se queda como está' && saved.text === 'de momento');
+  ok('items: the answered question collapses and counts', await evaluate(`document.querySelector('#fis-01 form.q').classList.contains('collapsed') && document.querySelector('.progress [data-answered]').textContent === 'Contestadas 1 de 1'`));
+
+  await evaluate(`document.querySelector('[data-filter="kind"][data-value="missing"]').click()`);
+  ok('items: the kind filter leaves one card', await evaluate(`document.querySelectorAll('.card:not([hidden])').length`) === 1);
+  await evaluate(`document.querySelector('#clear').click()`);
+  await evaluate(`document.querySelector('[data-filter="q"][data-value="answered"]').click()`);
+  ok('items: the "answered" filter leaves the answered card', await evaluate(`[...document.querySelectorAll('.card:not([hidden])')].map((c) => c.id).join()`) === 'fis-01');
+  await evaluate(`document.querySelector('#clear').click()`);
+
+  await evaluate(`(() => { const f = document.querySelector('#fis-01 form.q'); f.querySelector('.edit').click(); f.querySelector('.remove').click(); })()`);
+  await until(() => evaluate(`!document.querySelector('#fis-01').classList.contains('is-answered')`), 'the answer to be removed');
+  ok('items: removing the answer empties answers.json', !JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8')).answers['fis-01']);
+
+  await evaluate(`document.querySelector('#fac-01 .zoom').click()`);
+  ok('items: a capture opens in the viewer', await evaluate(`document.getElementById('viewer').open`));
+  await evaluate(`document.getElementById('viewer').click()`);
+
+  // Tratando: contestar baja el número de la barra.
+  await go(`${url}now.html`);
+  ok('now: two questions wait', await evaluate(`document.querySelector('.menu .badge').textContent`) === '2');
+  await evaluate(`(() => { const f = document.querySelector('#t-subir form.q'); f.querySelector('input[value="1"]').click(); f.requestSubmit(); })()`);
+  await until(() => evaluate(`document.querySelector('#t-subir').classList.contains('is-answered')`), 'the point to be answered');
+  ok('now: the badge goes down to one', await evaluate(`document.querySelector('.menu .badge').textContent`) === '1');
+  ok('now: the answered point stays whole', await evaluate(`!document.querySelector('#t-subir form.q').classList.contains('collapsed')`));
+  await go(`${url}index.html`);
+  ok('index: only the unanswered question is listed', await evaluate(`[...document.querySelectorAll('[data-question]:not([hidden])')].map((l) => l.dataset.question).join()`) === 't-sufijo');
+
+  // Al día sola: cambia el dato, la página se rehace y recarga.
+  await go(`${url}items.html`);
+  report.title = 'Pendientes con otro título';
+  writeFileSync(reportFile, JSON.stringify(report, null, 2));
+  await until(() => evaluate(`document.querySelector('h1').textContent === 'Pendientes con otro título'`), 'the page to reload with the new title', 10000);
+  ok('items: the page reloads by itself when the data changes', true);
+
+  // Datos rotos: la página lo dice y se queda como estaba.
+  writeFileSync(reportFile, '{');
+  await until(() => evaluate(`!document.getElementById('data-error').hidden`), 'the data error to show', 10000);
+  ok('items: broken data shows a notice and keeps the page', await evaluate(`document.querySelector('h1').textContent === 'Pendientes con otro título'`));
+} catch (e) {
+  fail++;
+  process.stdout.write(`  ✗ ${e.stack || e.message}\n`);
+} finally {
+  if (cdp) cdp.close();
+  if (server) await server.close();
+  chrome.kill();
+  await sleep(300);
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
+}
+
+process.stdout.write(`\nreport e2e: ${pass} ok, ${fail} failures\n`);
+process.exit(fail ? 1 : 0);

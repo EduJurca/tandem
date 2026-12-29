@@ -1,0 +1,169 @@
+#!/usr/bin/env node
+// report.mjs — tandem-report: crea, valida, genera y sirve reportes (ver skills/report/SKILL.md).
+
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import { isMain } from './is-main.mjs';
+import { ensureDataDir } from './paths.mjs';
+import { ID_RE, IMAGE_RE, coverage, listReports, loadReport, readJson, readQuestions, reportsRoot, resolveDir } from './report-model.mjs';
+import { DEFAULT_PORT, build, createReportServer, readAnswers } from './report-server.mjs';
+
+const USAGE = `tandem-report <command> [report] [options]
+
+  init <name> [--title <text>]       create <data dir>/reports/<name> with an empty report.json
+  check <report>                     validate the data and show how much of the pattern each item has
+  build <report>                     validate, then write the pages to site/
+  serve <report> [--port <n>]        build, serve on 127.0.0.1 (default ${DEFAULT_PORT}) and rebuild when the data changes
+  shot <report> <id> <image> [--after]
+                                     file an image as the item's capture (captures/<id>.png);
+                                     --after: as one of its "now" captures once resolved
+  answers <report>                   print what has been answered, and what has not, as JSON
+  list                               the reports in the data dir
+  path <name>                        print a report's folder
+
+<report> is a name (a folder under <data dir>/reports) or a path to a report folder.`;
+
+class UsageError extends Error {}
+
+function parseArgs(argv) {
+  const flags = {};
+  const rest = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--after') flags.after = true;
+    else if (a === '--title' || a === '--port') {
+      if (argv[i + 1] === undefined) throw new UsageError(`${a} needs a value`);
+      flags[a.slice(2)] = argv[++i];
+    } else if (a.startsWith('--')) throw new UsageError(`unknown option ${a}`);
+    else rest.push(a);
+  }
+  return { flags, rest };
+}
+
+function printIssues(result, out) {
+  for (const e of result.errors) out(`error: ${e}`);
+  for (const w of result.warnings) out(`warning: ${w}`);
+}
+
+function init(name, flags, out) {
+  if (!name || !ID_RE.test(name)) throw new UsageError('init needs a name: lowercase letters, digits and hyphens');
+  ensureDataDir();
+  const dir = join(reportsRoot(), name);
+  if (existsSync(join(dir, 'report.json'))) throw new Error(`${dir} already has a report.json`);
+  mkdirSync(join(dir, 'captures'), { recursive: true, mode: 0o700 });
+  const skeleton = { title: flags.title || name, source: { name: '' }, groups: ['General'], items: [] };
+  writeFileSync(join(dir, 'report.json'), `${JSON.stringify(skeleton, null, 2)}\n`, { mode: 0o600 });
+  out(`report:${dir}`);
+  out('next: fill source.name, groups and items in report.json, then `tandem-report check`');
+  return 0;
+}
+
+function check(dir, out) {
+  const loaded = loadReport(dir);
+  out(`report:${dir}`);
+  printIssues(loaded, out);
+  if (loaded.errors.length) return 1;
+  const c = coverage(loaded);
+  out(`ok: ${c.items} items (${c.pending} pending, ${c.resolved} resolved, ${c.resolvedPartly} of them in part)`);
+  out(`pattern: ${c.withTodayShot}/${c.items} with today's capture · ${c.checked}/${c.items} checked against the code · ${c.questions} questions`);
+  if (c.unchecked.length) out(`unchecked: ${c.unchecked.join(', ')}`);
+  if (c.noShot.length) out(`no capture yet: ${c.noShot.join(', ')}`);
+  return 0;
+}
+
+function buildCommand(dir, out) {
+  const result = build(dir);
+  out(`report:${dir}`);
+  printIssues(result, out);
+  if (result.errors.length) return 1;
+  out(result.written.length ? `written: ${result.written.map((f) => `site/${f}`).join(', ')}` : 'site/ is up to date');
+  return 0;
+}
+
+async function serve(dir, flags, out) {
+  const port = flags.port === undefined ? DEFAULT_PORT : Number(flags.port);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new UsageError('--port must be a number');
+  const server = createReportServer(dir, { port, log: (line) => out(line) });
+  let started;
+  try { started = await server.listen(); } catch (e) {
+    if (e.code === 'EADDRINUSE') throw new Error(`port ${port} is in use: this report may already be served. Try --port <n>`);
+    throw e;
+  }
+  for (const e of started.errors) out(`error: ${e}`);
+  out(`serving:${started.url}`);
+  out(`report:${dir}`);
+  const stop = () => { server.close().then(() => process.exit(0)); };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  return null;  // sigue en marcha
+}
+
+// Deja una imagen como la captura del punto. La de hoy se encuentra por el nombre; las de «ahora»
+// de un resuelto se nombran en resolved.captures, así que se dice cuál poner.
+function shot(dir, id, image, flags, out) {
+  if (!id || !image) throw new UsageError('shot needs: <report> <id> <image>');
+  const items = readJson(join(dir, 'report.json')).items;
+  if (!Array.isArray(items) || !items.some((it) => it && it.id === id)) throw new Error(`"${id}" is not an item of this report`);
+  if (!IMAGE_RE.test(image) || !existsSync(image)) throw new Error(`${image} is not an image file (png, jpg, webp, gif)`);
+  const ext = extname(image).toLowerCase();
+  mkdirSync(join(dir, 'captures'), { recursive: true, mode: 0o700 });
+  let rel = `captures/${id}${ext}`;
+  if (flags.after) {
+    let n = 1;
+    while (existsSync(join(dir, `captures/${id}.after-${n}${ext}`))) n++;
+    rel = `captures/${id}.after-${n}${ext}`;
+  }
+  copyFileSync(image, join(dir, rel));
+  out(`capture:${join(dir, rel)}`);
+  if (flags.after) out(`add "${rel}" to resolved.captures of ${id}`);
+  return 0;
+}
+
+// Lo contestado y lo que falta. `stale` avisa de una respuesta dada a una pregunta que ya no es la misma.
+function answers(dir, out) {
+  const questions = readQuestions(dir);
+  const saved = readAnswers(dir);
+  const answered = [];
+  const unanswered = [];
+  for (const [id, q] of questions) {
+    const a = saved[id];
+    if (!a) { unanswered.push({ id, question: q.text }); continue; }
+    let stale = null;
+    if (a.option_text !== null && !q.options.includes(a.option_text)) stale = 'option-gone';
+    else if (a.question !== q.text) stale = 'question-changed';
+    answered.push({ id, question: q.text, option: a.option, option_text: a.option_text, text: a.text, date: a.date, stale });
+  }
+  const orphans = Object.keys(saved).filter((id) => !questions.has(id));
+  out(JSON.stringify({ dir, answered, unanswered, orphans }, null, 2));
+  return 0;
+}
+
+export async function main(argv, out = (line) => process.stdout.write(`${line}\n`)) {
+  const [command, ...args] = argv;
+  if (!command || command === 'help' || command === '--help' || command === '-h') { out(USAGE); return command ? 0 : 2; }
+  const { flags, rest } = parseArgs(args);
+  switch (command) {
+    case 'init': return init(rest[0], flags, out);
+    case 'check': return check(resolveDir(rest[0]), out);
+    case 'build': return buildCommand(resolveDir(rest[0]), out);
+    case 'serve': return serve(resolveDir(rest[0]), flags, out);
+    case 'shot': return shot(resolveDir(rest[0]), rest[1], rest[2], flags, out);
+    case 'answers': return answers(resolveDir(rest[0]), out);
+    case 'path': out(resolveDir(rest[0])); return 0;
+    case 'list': {
+      const reports = listReports();
+      if (!reports.length) out('report: none yet. Create the first one with `tandem-report init <name>`.');
+      for (const r of reports) out(`${r.name}\t${r.title}\t${r.dir}`);
+      return 0;
+    }
+    default: throw new UsageError(`unknown command "${command}"`);
+  }
+}
+
+if (isMain(import.meta.url)) {
+  main(process.argv.slice(2)).then((code) => { if (code !== null) process.exitCode = code; }, (e) => {
+    process.stderr.write(`tandem-report: ${e.message}\n`);
+    if (e instanceof UsageError) process.stderr.write(`\n${USAGE}\n`);
+    process.exitCode = e instanceof UsageError ? 2 : 1;
+  });
+}
