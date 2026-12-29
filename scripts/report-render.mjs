@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'no
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chmodSync } from 'node:fs';
-import { KINDS, STATUSES, STATUS_CHIP, STEP_STATES, isPending, sourcesOf, stateOf, todayShot } from './report-model.mjs';
+import { KINDS, REVIEW_OPTIONS, STATUSES, STATUS_CHIP, STEP_STATES, isPending, reviewId, sourcesOf, stateOf, todayShot } from './report-model.mjs';
 
 const ASSETS = join(dirname(fileURLToPath(import.meta.url)), 'report-assets');
 const CSS = readFileSync(join(ASSETS, 'report.css'), 'utf8');
@@ -123,22 +123,30 @@ function card(item, dir) {
     + (foot ? `<footer class="foot">${foot}</footer>` : '') + '</article>';
 }
 
-// Caja de un arreglo hecho: lo pedido, lo hecho, lo que queda y la pantalla de antes y la de ahora.
-function resolvedBox(item, dir) {
-  const { id } = item;
+// Lo hecho en un punto: lo pedido, lo hecho, cómo se comprobó, lo que queda y la pantalla de antes y la de
+// ahora. Con el mismo reparto que las tarjetas. Sale en su caja del Resumen y en «Por revisar».
+function resolvedBody(item, dir, left) {
   const r = item.resolved;
-  const partly = !!r.remaining;
-  const today = todayShot(dir, id);
+  const today = todayShot(dir, item.id);
   let before = '<p class="no-shot">Sin captura de antes</p>';
   if (today) before = shot(dir, today, `Antes: ${item.title}`);
   else if (sourcesOf(item).length) before = shot(dir, sourcesOf(item)[0], `Antes (captura de la fuente): ${item.title}`);
   const n = r.captures.length;
   const after = r.captures.map((rel, i) => shot(dir, rel, `Ahora${n > 1 ? ` (${i + 1} de ${n})` : ''}: ${item.title}`)).join('')
     || '<p class="no-shot">Sin captura: no hay pantalla donde verlo.</p>';
-  // Con el mismo reparto que las tarjetas: arriba lo pedido, lo hecho y cómo se comprobó; debajo, las capturas.
-  const facts = `<dl><div><dt>Qué pedía</dt><dd>${esc(item.task.asks)}</dd></div><div><dt>Qué se ha hecho</dt><dd>${esc(r.done)}</dd></div>`
+  return `<dl><div><dt>Qué pedía</dt><dd>${esc(item.task.asks)}</dd></div><div><dt>Qué se ha hecho</dt><dd>${esc(r.done)}</dd></div>`
     + `<div><dt>Comprobado</dt><dd>${esc(r.checked)}</dd></div></dl>`
-    + (partly ? `<p class="note">Queda: ${esc(r.remaining)} <a href="#${esc(id)}">Sigue entre las pendientes</a></p>` : '');
+    + (r.remaining ? `<p class="note">Queda: ${esc(r.remaining)}${left}</p>` : '')
+    + quote(item, dir, false)
+    + `<div class="before-after"><div class="col"><p class="col-label">Antes</p>${before}</div>`
+    + `<div class="col"><p class="col-label">Ahora</p>${after}</div></div>`;
+}
+
+// Caja de un arreglo hecho.
+function resolvedBox(item, dir) {
+  const { id } = item;
+  const r = item.resolved;
+  const partly = !!r.remaining;
   return `<article class="resolved${partly ? ' partly' : ''}" id="r_${esc(id)}" data-group="${esc(item.group)}" data-kind="${item.kind}">`
     // Como las tarjetas: arriba lo que lo identifica, y se pliega a una línea.
     + '<div class="top"><button type="button" class="fold" aria-expanded="true" aria-label="Plegar o desplegar el resuelto"></button>'
@@ -146,9 +154,7 @@ function resolvedBox(item, dir) {
     + `<span class="meta"><span class="grp">${esc(item.group)}</span>`
     + (item.task.ref ? `<span class="ref">${esc(item.task.ref)}</span>` : '') + `<span class="id">${esc(id)}</span></span></header>`
     + `<h4>${esc(item.title)}</h4></div>`
-    + `<div class="body">${facts}${quote(item, dir, false)}`
-    + `<div class="before-after"><div class="col"><p class="col-label">Antes</p>${before}</div>`
-    + `<div class="col"><p class="col-label">Ahora</p>${after}</div></div></div>`
+    + `<div class="body">${resolvedBody(item, dir, ` <a href="#${esc(id)}">Sigue entre las pendientes</a>`)}</div>`
     + `<p class="foot">Resuelto el ${esc(r.date)}</p></article>`;
 }
 
@@ -299,6 +305,9 @@ const stepState = (s) => `<span class="step-state ${s.status}">${STEP_STATES[s.s
 // «Tareas» y cuentan en el inicio y en la barra, igual que los puntos de hoy.
 const itemQuestions = (report) => report.items.filter((it) => isPending(it) && it.question);
 
+// Los ids del visto bueno de lo terminado: con ellos la página sabe cuántos faltan por mirar.
+const reviewIds = (today) => ` data-reviews="${esc(today.review.map(reviewId).join(' '))}"`;
+
 // Lo del día de un vistazo: el bloqueo, lo que falta por contestar, el plan, lo que está en marcha y las cuentas.
 function homePage({ report, today }) {
   const { steps } = today.plan;
@@ -314,9 +323,9 @@ function homePage({ report, today }) {
 <header class="page-head"><h1>Inicio</h1><p class="lead">Cómo va el día, de un vistazo.</p></header>
 ${blocker(today)}
 <div class="home">
-<section class="panel p-answers"><h2>Esperan tu respuesta: <span data-unanswered>${waiting}</span></h2>
+<section class="panel p-line p-answers"><h2>Esperan tu respuesta: <span data-unanswered>${waiting}</span></h2>
 <ul data-question-list${waiting ? '' : ' hidden'}>${questions}</ul><p data-all-answered${waiting ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html#decide" data-go-answer${waiting ? '' : ' hidden'}>Contestar en Tareas →</a><a class="go" href="now.html#in-progress" data-go-running${waiting ? ' hidden' : ''}>Ver lo que está en marcha →</a></section>
-<section class="panel p-plan"><h2>${esc(today.plan.title)}: ${done} de ${steps.length} pasos hechos</h2>
+${today.review.length ? `<section class="panel p-line" data-review-panel><h2>Hecho, por revisar: <span${reviewIds(today)}>${today.review.length}</span></h2><p>No se sube hasta que digas que está bien.</p><a class="go" href="now.html#review">Revisar →</a></section>\n` : ''}<section class="panel p-plan"><h2>${esc(today.plan.title)}: ${done} de ${steps.length} pasos hechos</h2>
 ${stepList ? `<ul>${stepList}</ul>` : '<p>Sin plan por ahora.</p>'}<a class="go" href="plan.html">Ver el plan →</a></section>
 <section class="panel p-running"><h2>En marcha</h2>${doing ? `<ul>${doing}</ul>${rest > 0 ? `<p class="rest">y ${rest} más</p>` : ''}` : '<p>Nada ahora mismo.</p>'}
 <div data-agents-box hidden><h3>Agentes trabajando ahora</h3><ul data-agents></ul></div>
@@ -419,8 +428,25 @@ const lines = (list) => (list.length
 const NOTES_BOXES = `<div class="notes-review" data-answered-notes hidden><h3>Tus comentarios</h3><p class="sub">Lo que escribiste sobre algo que ya ha terminado, con su contestación. Se queda aquí hasta que lo quites. Lo último, arriba.</p><ul class="plain-list agents"></ul></div>
 <div class="notes-review" data-review hidden><h3>Para la revisión</h3><p class="sub">Comentarios que no llegaron a pasarse: quien los iba a recibir terminó antes.</p><ul class="plain-list agents"></ul></div>`;
 
+// Lo terminado que espera el visto bueno: en una línea, y al abrirla lo hecho, el antes y el ahora, y las dos
+// respuestas. Una vuelta anterior («hay que cambiar…») se lee encima.
+function reviewItem(r, item, dir, answers) {
+  const id = reviewId(r);
+  return `<article class="to-review folded" id="${esc(id)}"><div class="top"><button type="button" class="fold" aria-expanded="false" aria-label="Abrir o cerrar lo hecho"></button>`
+    + `<header class="head"><span class="tags"><span class="answered" hidden>Contestado</span>${r.thread?.length ? '<span class="new-mark">Cambiado</span>' : ''}</span>`
+    + `<span class="meta"><span class="grp">${esc(item.group)}</span>${hasN(item.task.n) ? `<span class="n-src">nº ${esc(item.task.n)}</span>` : ''}${r.where ? `<span class="where">${esc(r.where)}</span>` : ''}</span></header>`
+    + `<h4>${esc(item.title)}</h4></div>`
+    + `<div class="body">${thread(r, answers)}${resolvedBody(item, dir, '')}`
+    + `<form class="verdict" data-id="${esc(id)}" autocomplete="off"><p class="verdict-ask">¿Está bien cómo quedó?</p>`
+    + `<div class="verdict-row"><button type="button" class="yes" data-option="1">${REVIEW_OPTIONS[0]}</button><button type="button" class="no" data-option="2">${REVIEW_OPTIONS[1]}</button>`
+    + '<button type="button" class="remove" hidden>Quitar la respuesta</button><span class="q-state" role="status"></span></div>'
+    + '<div class="why" hidden><label><span>Qué hay que cambiar</span><textarea rows="2" maxlength="4000"></textarea></label><button type="submit">Enviar</button></div></form></div></article>';
+}
+
 function nowPage({ dir, report, today, answers }) {
-  const resolved = report.items.filter((it) => it.resolved);
+  // Lo que espera el visto bueno aún no está hecho del todo: sale en «Por revisar» y no en «Hecho».
+  const inReview = new Set(today.review.map((r) => r.item));
+  const resolved = report.items.filter((it) => it.resolved && !inReview.has(it.id));
   const items = new Map(report.items.map((it) => [it.id, it]));
   const rows = resolved.map((it) => `<tr><td>${hasN(it.task.n) ? esc(it.task.n) : '—'}</td><td>${esc(it.group)}</td>`
     + `<td>${esc(it.title)}${it.resolved.remaining ? ` <i>Queda: ${esc(it.resolved.remaining)}</i>` : ''}</td>`
@@ -441,7 +467,7 @@ function nowPage({ dir, report, today, answers }) {
     ? `<ul class="plain-list">${today.in_progress.map((a) => `<li data-line="${esc(a.text)}"${hasN(a.n) ? ` data-n="${esc(a.n)}"` : ''}>${hasN(a.n) ? `<b>nº ${esc(a.n)}</b>` : ''}${esc(a.text)}${a.item ? ` ${asks(a.item)}` : ''}</li>`).join('')}</ul>`
     : '<p class="empty-state" data-nothing-running>Nada ahora mismo.</p>';
   // El número de «Para decidir» es el de la barra: lo que espera respuesta (lo pone al día la página).
-  const counts = { decide: today.points.length + itemQuestions(report).length, 'in-progress': today.in_progress.length, decided: today.decided.length, parked: today.parked.length, done: resolved.length };
+  const counts = { decide: today.points.length + itemQuestions(report).length, review: today.review.length, 'in-progress': today.in_progress.length, decided: today.decided.length, parked: today.parked.length, done: resolved.length };
   return `<main class="wrap">
 <header class="page-head">
 ${withNext('Tareas', 'items.html', 'Ver el resumen')}
@@ -450,11 +476,14 @@ ${withNext('Tareas', 'items.html', 'Ver el resumen')}
 </header>
 ${blocker(today)}
 <nav class="tabs" aria-label="Partes de Tareas">${NOW_PARTS.map(([key, label]) => `<a href="#${key}" data-tab="${key}">${esc(key === 'done' ? today.done.title : label)} `
-    + `<span${key === 'in-progress' ? ` data-running-count data-lines="${today.in_progress.length}"` : key === 'decide' ? ' data-unanswered' : key === 'decided' ? ` data-decided-count data-lines="${today.decided.length}"` : ''}>${counts[key]}</span></a>`).join('')}</nav>
+    + `<span${key === 'in-progress' ? ` data-running-count data-lines="${today.in_progress.length}"` : key === 'decide' ? ' data-unanswered' : key === 'review' ? reviewIds(today) : key === 'decided' ? ` data-decided-count data-lines="${today.decided.length}"` : ''}>${counts[key]}</span></a>`).join('')}</nav>
 <section data-part="decide">
 ${[...today.points.map((p) => point(p, dir, items, answers)), ...itemQuestions(report).map((it) => itemPoint(it, dir))].join('\n') || '<p class="empty-state">Nada por decidir ahora.</p>'}
 ${today.points.length || itemQuestions(report).length ? '<p class="empty-state" data-nothing-to-decide hidden>Nada por decidir ahora.</p>' : ''}
 </section>
+<section data-part="review" hidden><p class="sub">Terminado, a la espera de que lo mires. Nada de esto se sube hasta que digas que está bien.</p>
+${today.review.map((r) => reviewItem(r, items.get(r.item), dir, answers)).join('\n')}
+<p class="empty-state" data-nothing-to-review${today.review.length ? ' hidden' : ''}>Nada por revisar ahora.</p></section>
 <section data-part="in-progress" hidden><p class="sub">Decidido y haciéndose ahora. Con «Añadir Comentario» dejas una aclaración o un detalle a quien lo lleva.</p>
 ${running}
 <div class="notes-review" data-agents-box hidden><h3>Agentes trabajando ahora</h3><p class="sub">Los ayudantes de Claude que están con ello en este momento. Salen y se quitan solos.</p><ul class="plain-list agents" data-agents="boxes"></ul></div>
@@ -467,7 +496,7 @@ ${NOTES_BOXES}</section>
 }
 
 // «Tareas» va en pestañas, una parte cada vez: su clave (la del enlace, now.html#clave) y su rótulo.
-export const NOW_PARTS = [['decide', 'Para decidir'], ['in-progress', 'En marcha'], ['decided', 'Decidido'], ['parked', 'Aparcado'], ['done', 'Hecho']];
+export const NOW_PARTS = [['decide', 'Para decidir'], ['review', 'Por revisar'], ['in-progress', 'En marcha'], ['decided', 'Decidido'], ['parked', 'Aparcado'], ['done', 'Hecho']];
 
 // La barra de arriba, con el apartado actual marcado y cuántas preguntas de hoy faltan por contestar.
 function menu(current, today, report) {

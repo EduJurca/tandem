@@ -107,11 +107,21 @@ process.stdout.write('[report model]\n');
   again.points[1] = { ...again.points[1], id: 't-subir-2', thread: [{ answer: 't-subir', reply: 'Subo sólo el front.', date: '2027-01-02T09:40' }] };
   const savedOnce = { 't-subir': { id: 't-subir', question: '¿Subo?', option: 2, option_text: 'Todavía no', text: 'el back no', date: '2027-01-02T09:35:00' } };
   const unsaved = validate(example(), again, TMP);
-  ok('a round whose answer is no longer saved is a warning, not an error', unsaved.errors.length === 0 && unsaved.warnings.some((w) => w.includes('no saved answer for "t-subir"')) && validate(example(), again, TMP, savedOnce).warnings.length === 0);
+  ok('a round whose answer is no longer saved is a warning, not an error', unsaved.errors.length === 0 && unsaved.warnings.some((w) => w.includes('no saved answer for "t-subir"')) && validate(example(), again, TMP, savedOnce, '2027-01-02T09:40:10').warnings.length === 0);
+  const early = validate(example(), again, TMP, savedOnce, '2027-01-02T09:35:00');
+  ok('a time that has not come yet is a warning that names its question, and only that', early.errors.length === 0 && early.warnings.length === 1 && early.warnings[0].includes('t-subir-2') && early.warnings[0].includes('2027-01-02T09:40'));
+  const late = exampleToday(); late.points[0].clarification.date = '2027-01-02T09:40';
+  ok('the same for a clarification, which would bring back an answered question', validate(example(), late, TMP, {}, '2027-01-02T09:35:00').warnings.some((w) => w.includes('t-sufijo') && w.includes('has not come yet')));
   const sameId = exampleToday(); sameId.points[1].thread = [{ answer: 't-subir', reply: 'x' }];
   ok('the question asked again needs a new id', has(validate(example(), sameId, TMP, savedOnce).errors, 'needs a new id'));
   const doing = exampleToday(); doing.in_progress = [{ text: 'x', item: 'nope' }];
   ok('a task in progress can only name an item of the report', has(errorsOf(example(), doing), 'today.in_progress[0]') && has(errorsOf(example(), doing), '"nope" is not an item'));
+  // Lo terminado espera el visto bueno.
+  const review = (...list) => ({ ...exampleToday(), review: list });
+  ok('what waits for the go-ahead is a resolved item, once', errorsOf(example(), review({ item: 'fac-02', where: 'Sin subir' })).length === 0
+    && has(errorsOf(example(), review({ item: 'fac-01' })), '"fac-01" is not a resolved item') && has(errorsOf(example(), review({ item: 'fac-02' }, { item: 'fac-02', id: 'rev-otra' })), 'already in the list'));
+  ok('its id cannot be the one of a point, and asked again it needs a new one', has(errorsOf(example(), review({ item: 'fac-02', id: 't-subir' })), 'id "t-subir" is repeated')
+    && has(errorsOf(example(), review({ item: 'fac-02', thread: [{ answer: 'rev-fac-02', reply: 'Cambiado.' }] })), 'needs a new id'));
   const said = exampleToday(); said.decided[0].answer = 'nope';
   ok('a decided line quoting an answer that is not saved is a warning', validate(example(), said, TMP).errors.length === 0 && validate(example(), said, TMP).warnings.some((w) => w.includes('no saved answer for "nope"')));
   // Varias capturas de la fuente, y capturas entre los párrafos.
@@ -196,7 +206,7 @@ process.stdout.write('[report render]\n');
   ok('a point shows its item: the source, the screen before with its date, the link to the card',
     /id="t-sufijo"[\s\S]*Lo que dice la fuente, tal cual[\s\S]*La pantalla antes del cambio \(\d\d\/\d\d\/\d{4}\)[\s\S]*items\.html#fac-02[\s\S]*id="t-subir"/.test(linked));
   rmSync(join(dir, 'captures', 'fac-02.png'));
-  ok('Tareas goes in tabs, one part at a time', (linked.match(/<section data-part="[a-z-]+" hidden>/g) || []).length === 4 && linked.includes('<a href="#in-progress" data-tab="in-progress">En marcha <span data-running-count data-lines="1">1</span></a>'));
+  ok('Tareas goes in tabs, one part at a time', (linked.match(/<section data-part="[a-z-]+" hidden>/g) || []).length === 5 && linked.includes('<a href="#in-progress" data-tab="in-progress">En marcha <span data-running-count data-lines="1">1</span></a>'));
   ok('the index links straight to the tab', pages['index.html'].includes('href="now.html#in-progress"') && pages['index.html'].includes('href="now.html#decide"'));
   // Un punto que se vuelve a preguntar, con dos vueltas, y lo decidido con lo que se dijo.
   const talk = exampleToday();
@@ -207,6 +217,11 @@ process.stdout.write('[report render]\n');
     't-subir': { id: 't-subir', question: '¿Subo?', option: 2, option_text: 'Todavía no', text: 'el back no', date: '2027-01-02T09:35:00' },
     't-subir-2': { id: 't-subir-2', question: '¿Subo?', option: null, option_text: null, text: '¿y el back?', date: '2027-01-02T10:00:00' } } }));
   talk.in_progress = [{ n: 1, text: 'Una', item: 'fac-01' }, ...[2, 3, 4, 5, 6, 7].map((n) => ({ n, text: `Tarea ${n}` }))];
+  writeFileSync(join(dir, 'today.json'), JSON.stringify(talk));
+  writeFileSync(join(dir, 'today.json'), JSON.stringify({ ...talk, review: [{ item: 'fac-02', where: 'Sin <subir>' }] }));
+  const waiting = renderSite(loadReport(dir));
+  ok('finished work goes in «Por revisar», folded, with what was done and its two answers', /<section data-part="review" hidden>[\s\S]*<article class="to-review folded" id="rev-fac-02">[\s\S]*Sin &lt;subir&gt;[\s\S]*Qué se ha hecho[\s\S]*data-option="1">Está bien<[\s\S]*data-option="2">Hay que cambiar algo</.test(waiting['now.html']));
+  ok('and not in «Hecho»; the index says how many wait, and they are not questions', !/<section data-part="done" hidden>[\s\S]*#r_fac-02/.test(waiting['now.html']) && waiting['index.html'].includes('Hecho, por revisar: <span data-reviews="rev-fac-02">1</span>') && !waiting['index.html'].match(/data-questions="([^"]*)"/)[1].includes('rev-'));
   writeFileSync(join(dir, 'today.json'), JSON.stringify(talk));
   const threaded = renderSite(loadReport(dir));
   ok('a task in progress leads to what was asked', threaded['now.html'].includes('Una <a class="asks" href="items.html#fac-01">Ver qué piden</a></li>'));
@@ -309,6 +324,11 @@ process.stdout.write('[report server]\n');
   const saved = await post({ id: 'fis-01', option: 1, text: '  con matiz ' });
   ok('a valid answer is saved with the wording of the moment', saved.status === 200 && saved.data.answer.option_text === 'Sí: como el dibujo' && saved.data.answer.text === 'con matiz' && saved.data.answer.question === '¿Se pone la línea del haber al revés?');
   ok('a point of today.json can be answered too', (await post({ id: 't-subir', option: 2 })).data.answer.option_text === 'Todavía no');
+  writeFileSync(join(dir, 'today.json'), JSON.stringify({ ...exampleToday(), review: [{ item: 'fac-02' }] }));
+  const verdict = await post({ id: 'rev-fac-02', option: 1 });
+  ok('the go-ahead is saved like any other answer', verdict.status === 200 && verdict.data.answer.option_text === 'Está bien' && verdict.data.answer.question.startsWith('¿Está bien cómo quedó «'));
+  await call('/api/answers?id=rev-fac-02', { method: 'DELETE' });
+  writeFileSync(join(dir, 'today.json'), JSON.stringify(exampleToday()));
   ok('text alone is an answer', (await post({ id: 't-sufijo', text: 'depende' })).data.answer.option === null);
   ok('an option that does not exist → 400', (await post({ id: 'fis-01', option: 9 })).status === 400);
   ok('neither option nor text → 400', (await post({ id: 'fis-01', text: '   ' })).status === 400);

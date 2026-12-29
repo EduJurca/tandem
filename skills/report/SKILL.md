@@ -125,7 +125,7 @@ reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
   an item's question stays on its card. So read the answers and move each point to `decided` yourself:
   until then the person sees it as not picked up. Tareas shows
   one part at a time, in tabs with their counts; link to
-  one with `now.html#decide`, `#in-progress`, `#decided`, `#parked` or `#done`, or to a point with
+  one with `now.html#decide`, `#review`, `#in-progress`, `#decided`, `#parked` or `#done`, or to a point with
   `now.html#<id>`. In progress are the tasks and, under them, the agents working right now in the
   report's `project`, live. Give each line its `item` when it comes from one: it links to what was asked.
 - **Resumen** (`items.html`): on top, the report's intro and a table of how many items each
@@ -218,6 +218,7 @@ as "to review".
     { "id": "t-sufijo", "n": 2, "group": "Facturación", "title": "…", "now": "How it is.", "proposal": "What you propose.",
       "question": { "text": "¿…?", "options": ["Sí", "No"] }, "item": "fac-02", "resolved": ["fac-02"] }
   ],
+  "review": [{ "item": "fac-02", "where": "Sin subir" }],
   "in_progress": [{ "n": 2, "text": "…", "short": "for the index", "item": "fac-02" }],
   "decided": [{ "n": 3, "text": "…" }],
   "parked": [{ "n": 5, "text": "…" }],
@@ -239,10 +240,24 @@ question would show as already answered):
 ```
 
 Each round names the question they answered (`answer`; what they said is read from the saved answers,
-it is not copied) and what you reply. The page shows their answer and, under it, your reply marked
+it is not copied) and what you reply. Take `date` from the clock in the same command that writes it
+(`date +%Y-%m-%dT%H:%M`), here and in a `clarification`, never by hand: the person sees the time, and `check`
+warns when it has not come yet. The page shows their answer and, under it, your reply marked
 "Nuevo"; earlier rounds are folded. The point is tagged "Te he contestado" until they answer the new
 question. In `decided`, `"answer": "<id>"` adds what they said and when. If a quoted answer is
 removed later, the page shows the round without it and `check` warns.
+
+**Finished work waits for the person's go-ahead.** What is done is not pushed and does not go into a pull
+request until they have seen how it turned out and said "Está bien". When you finish an item, give it its
+`resolved` (with the before and after captures) and add it to `review`; `where` says where the change is
+meanwhile ("Sin subir", a local branch…). "Tareas › Por revisar" shows it, folded in one line, with two
+answers that are saved like any other, under the id `rev-<item>`:
+
+- "Está bien": push it, and take the line out of `review`. Until then it does not show in "Hecho".
+- "Hay que cambiar algo", with what: fix it, bring `resolved` up to date and put it back with a new `id`
+  (`rev-<item>-2`) and what you changed in `thread`, as when asking again.
+
+The go-ahead is for that item as shown. It does not cover what you add later.
 
 A step's `status` is `done`, `doing` or `todo` (default). Point ids and item ids share one space.
 A point's `item` is the id of the item the question comes from: under the question the page shows what

@@ -52,11 +52,46 @@ await testInBrowser('report e2e, long', async ({ ok, url, dir, todayFile, evalua
   await until(async () => { await sleep(200); return readFileSync(join(dir, 'site', 'now.html'), 'utf8').includes('Línea 16'); }, 'the long lists to be written', 10000);
   const rowsOf = async (part, rows) => {
     await go(`${url}now.html?${part}#${part}`);
-    return evaluate(`(() => { const s = document.querySelector('section[data-part="${part}"]'), b = s.querySelector('.more'); return [...s.querySelectorAll('${rows}')].filter((r) => r.offsetHeight > 0).length + '|' + (b ? b.textContent : ''); })()`);
+    return evaluate(`(() => { const s = document.querySelector('section[data-part="${part}"]'), b = s.querySelector('.more'); return [...s.querySelectorAll('${rows}')].filter((r) => r.offsetHeight > 0).length + '|' + (b && !b.hidden ? b.textContent : ''); })()`);
   };
   ok('long: «Decidido» shows ten and a button', await rowsOf('decided', 'li') === '10|Ver 6 más');
   await evaluate(`document.querySelector('section[data-part="decided"] .more').click()`);
   ok('long: the button shows them all, and goes back', await evaluate(`[...document.querySelectorAll('section[data-part="decided"] li')].every((r) => r.hidden || r.offsetHeight > 0) && document.querySelector('section[data-part="decided"] .more').textContent === 'Ver sólo los 10 primeros'`));
   ok('long: «Hecho» too; two over, or what is in progress, come whole', await rowsOf('done', 'tbody tr') === '10|Ver 4 más' && await rowsOf('parked', 'li') === '12|' && await rowsOf('in-progress', 'li[data-line]') === '14|');
+  // Lo terminado, por revisar: trece, de diez en diez.
+  const review = Array.from({ length: 13 }, (_, i) => ({ item: `res-${String(i + 1).padStart(2, '0')}`, where: 'Sin subir' }));
+  writeFileSync(todayFile, JSON.stringify({ review, in_progress: [lineOf(1)] }));
+  await until(async () => { await sleep(200); return readFileSync(join(dir, 'site', 'now.html'), 'utf8').includes('id="rev-res-13"'); }, 'the work to review to be written', 10000);
+  await go(`${url}index.html`);
+  ok('review: the index says how many wait, and the bar does not count them as questions', await evaluate(`(() => { const p = document.querySelector('[data-review-panel]'); return !p.hidden && p.querySelector('h2').textContent === 'Hecho, por revisar: 13' && document.querySelector('.menu [data-unanswered]').hidden; })()`));
+  await go(`${url}now.html`);
+  const answersNow = () => JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8')).answers;
+  const reviewCount = () => evaluate(`document.querySelector('[data-tab="review"] span').textContent`);
+  const visible = () => evaluate(`[...document.querySelectorAll('.to-review')].filter((b) => b.offsetHeight > 0).length`);
+  await until(() => evaluate(`!document.querySelector('section[data-part="review"]').hidden`), 'Tareas to open on what waits for the go-ahead');
+  ok('review: with nothing to answer Tareas opens there: one line each, ten and a button', await visible() === 10 && await reviewCount() === '13' && await evaluate(`[...document.querySelectorAll('.to-review')].slice(0, 10).every((b) => b.offsetHeight < 50) && document.querySelector('section[data-part="review"] .more').textContent === 'Ver 3 más'`));
+  await evaluate(`document.querySelector('#rev-res-01 .top').click()`);
+  ok('review: opened, what was done and the two answers', await evaluate(`(() => { const b = document.querySelector('#rev-res-01'); return b.querySelectorAll('dl > div').length === 3 && b.querySelector('.before-after').offsetHeight > 0 && b.querySelector('.yes').offsetHeight > 0; })()`));
+  await evaluate(`document.querySelector('#rev-res-01 .yes').click()`);
+  await until(() => evaluate(`document.querySelector('#rev-res-01').classList.contains('is-answered')`), 'the go-ahead to be saved');
+  ok('review: «Está bien» is saved at once, folds it and lowers the number', answersNow()['rev-res-01'].option_text === 'Está bien' && await evaluate(`document.querySelector('#rev-res-01').classList.contains('folded')`) && await reviewCount() === '12');
+  await evaluate(`(() => { const b = document.querySelector('#rev-res-02'); b.querySelector('.top').click(); b.querySelector('.no').click(); b.querySelector('form').requestSubmit(); })()`);
+  ok('review: «Hay que cambiar algo» asks what', await evaluate(`document.querySelector('#rev-res-02 .q-state').textContent`) === 'Escribe qué hay que cambiar.' && !answersNow()['rev-res-02']);
+  // Lo que se está escribiendo no se pierde si la página cambia mientras.
+  await evaluate(`document.querySelector('#rev-res-02 textarea').value = 'el color del borde'`);
+  writeFileSync(todayFile, JSON.stringify({ review, in_progress: [lineOf(1), lineOf(2)] }));
+  await until(() => evaluate(`!!document.querySelector('.live-notice')`), 'the notice that the page has changed', 10000);
+  ok('review: what is being written is not lost when the data changes', await evaluate(`document.querySelector('#rev-res-02 textarea').value`) === 'el color del borde');
+  await evaluate(`document.querySelector('#rev-res-02 form').requestSubmit()`);
+  await until(() => evaluate(`document.querySelector('#rev-res-02').classList.contains('is-answered')`), 'the change asked for to be saved');
+  await go(`${url}now.html?again#decided`);
+  ok('review: answered, it waits in «Decidido» with what was said, and is no longer in the list', answersNow()['rev-res-02'].text === 'el color del borde' && await evaluate(`[...document.querySelectorAll('[data-answered-waiting] li')].map((li) => li.dataset.waiting + ':' + /Está bien|«el color del borde»/.test(li.querySelector('.you-said').textContent)).join()`) === 'rev-res-01:true,rev-res-02:true' && await evaluate(`document.querySelector('#rev-res-01').hidden`));
+  await evaluate(`document.querySelector('[data-waiting="rev-res-01"] .change').click()`);
+  await until(() => evaluate(`document.querySelector('#rev-res-01').offsetHeight > 50`), '«Cambiar la respuesta» to open it again');
+  await evaluate(`document.querySelector('#rev-res-01 .remove').click()`);
+  await until(async () => await reviewCount() === '12', 'the answer to be removed');
+  ok('review: the answer can be changed or removed', !answersNow()['rev-res-01']);
+  await go(`${url}now.html?last#rev-res-13`);
+  ok('review: a link to one behind the button shows it open', await evaluate(`(() => { const b = document.querySelector('#rev-res-13'), r = b.getBoundingClientRect(); return b.offsetHeight > 50 && r.top >= 0 && r.top < innerHeight; })()`));
   ok(`no page error in all of it${problems.length ? `: ${problems.join(' | ')}` : ''}`, problems.length === 0);
 }, { prepare: longReport });
