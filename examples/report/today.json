@@ -1,0 +1,39 @@
+{
+  "blocker": {
+    "title": "Parado: falta entrar en la aplicación",
+    "text": "Ejemplo de bloqueo: lo que hace falta para seguir. Sin esta clave, el aviso no sale."
+  },
+  "plan": {
+    "title": "Plan de hoy",
+    "steps": [
+      { "title": "Mirar el CI", "text": "Y arreglar lo que salga en rojo.", "status": "done" },
+      { "title": "Los rápidos, en paralelo", "detail": ["nº 1: buscar facturas por rangos.", "nº 4: la opción nueva del desplegable."], "status": "doing" },
+      { "title": "Lo mediano, si da tiempo" }
+    ]
+  },
+  "points": [
+    {
+      "id": "t-sufijo",
+      "n": 2,
+      "group": "Facturación",
+      "title": "¿Se avisa también del sufijo?",
+      "now": "Ya avisa del BIC; del sufijo todavía no.",
+      "proposal": "Avisar de los dos a la vez.",
+      "question": { "text": "¿Avisamos también del sufijo?", "options": ["Sí", "No"] },
+      "clarification": { "date": "2027-01-01T10:00", "text": ["Ejemplo de aclaración: lo que se contesta a una duda sobre la pregunta."] },
+      "resolved": ["fac-02"]
+    },
+    {
+      "id": "t-subir",
+      "group": "Las ramas",
+      "title": "Subir lo hecho",
+      "now": "Todo en local.",
+      "proposal": "Subir y abrir la PR.",
+      "question": { "text": "¿Subo?", "options": ["Sí", "Todavía no"] }
+    }
+  ],
+  "in_progress": [{ "n": 2, "text": "Avisar también del sufijo: haciéndose.", "short": "avisar también del sufijo" }],
+  "decided": [{ "n": 3, "text": "El haber se queda como está." }],
+  "parked": [{ "n": 5, "text": "Para más adelante." }],
+  "done": { "title": "Hecho, sin subir", "sub": "En la rama de trabajo." }
+}

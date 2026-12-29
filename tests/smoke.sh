@@ -312,6 +312,13 @@ else
   bad "session-titles.test.mjs"
 fi
 
+echo "[23] reports: minimum requirements, pages, what the server serves and to whom (node tests/report.test.mjs)"
+if run_suite "$HERE/report.test.mjs"; then
+  ok "report.test.mjs green"
+else
+  bad "report.test.mjs"
+fi
+
 # hooks.json must parse and point only at scripts that exist and are executable.
 check "hooks.json is valid JSON" "node -e 'JSON.parse(require(\"fs\").readFileSync(\"$ROOT/hooks/hooks.json\",\"utf8\"))'"
 # Every "${CLAUDE_PLUGIN_ROOT}"/… in a command (also inside a `sh -c` prefilter) must be executable.

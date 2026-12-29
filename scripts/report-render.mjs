@@ -1,0 +1,408 @@
+// report-render.mjs — las cuatro páginas del reporte (Inicio, Plan de hoy, Tratando, Pendientes) a
+// partir del modelo ya validado. Cada página lleva dentro sus estilos y su guion: se abre sola.
+// Todo el texto que viene de los datos pasa por esc().
+
+import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { KINDS, STATUSES, STATUS_CHIP, STEP_STATES, isPending, stateOf, todayShot } from './report-model.mjs';
+
+const ASSETS = join(dirname(fileURLToPath(import.meta.url)), 'report-assets');
+const CSS = readFileSync(join(ASSETS, 'report.css'), 'utf8');
+const JS = readFileSync(join(ASSETS, 'report.js'), 'utf8');
+
+// Clave de la página, fichero y rótulo en la barra.
+export const SECTIONS = [
+  ['index', 'index.html', 'Inicio'],
+  ['plan', 'plan.html', 'Plan de hoy'],
+  ['now', 'now.html', 'Tratando'],
+  ['items', 'items.html', 'Pendientes'],
+];
+
+const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#x27;' };
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
+const pad = (n) => String(n).padStart(2, '0');
+const hasN = (n) => n !== undefined && n !== null && n !== '';
+
+// Captura ampliable; la fecha del fichero en la dirección para no ver una vieja de la caché.
+function shot(dir, rel, alt, { cls = '', caption = '' } = {}) {
+  let version = 0;
+  try { version = Math.floor(statSync(join(dir, rel)).mtimeMs / 1000); } catch { /* validada antes: si se fue, sale rota */ }
+  return `<figure class="shot${cls ? ` ${cls}` : ''}"><button type="button" class="zoom" aria-label="Ampliar la captura">`
+    + `<img loading="lazy" alt="${esc(alt)}" src="${esc(rel)}?v=${version}"></button>`
+    + (caption ? `<figcaption>${esc(caption)}</figcaption>` : '') + '</figure>';
+}
+
+// Ninguna opción viene marcada; la primera es la recomendada y lo dice. Lo ya contestado lo pone
+// el guion de la página, que lo lee del servidor.
+function questionForm(id, q, dir) {
+  const options = q.options.map((text, i) => `<label class="opt"><input type="radio" name="opt-${esc(id)}" value="${i + 1}" data-text="${esc(text)}">`
+    + `<span>${esc(text)}${i === 0 ? ' <span class="rec">(recomendada)</span>' : ''}</span></label>`).join('');
+  return `<form class="q" data-id="${esc(id)}" autocomplete="off"><p class="q-label">Pregunta</p>`
+    + (q.context ? `<p class="q-context">${esc(q.context)}</p>` : '')
+    + (q.image ? shot(dir, q.image, 'Lo que se pregunta, en la pantalla') : '')
+    + `<p class="q-text" id="q_${esc(id)}">${esc(q.text)}</p>`
+    + `<fieldset aria-labelledby="q_${esc(id)}">${options}</fieldset>`
+    + '<p class="q-lost" hidden></p>'
+    + '<label class="q-note"><span>Matiz u otra respuesta</span><textarea name="text" rows="2" maxlength="4000"></textarea></label>'
+    + '<div class="q-foot"><button type="submit">Guardar</button>'
+    + '<button type="button" class="remove" hidden>Quitar la respuesta</button>'
+    + '<button type="button" class="edit" hidden>Ver la pregunta entera o cambiar la respuesta</button>'
+    + '<span class="q-state" role="status"></span></div></form>';
+}
+
+function clarification(c) {
+  const d = new Date(c.date);
+  const day = `${pad(d.getDate())}/${pad(d.getMonth() + 1)} a las ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `<details class="clar" open><summary class="clar-label">Aclaración · ${day}</summary>${c.text.map((p) => `<p>${esc(p)}</p>`).join('')}</details>`;
+}
+
+// La tarea tal como llegó: sus palabras y la captura que traía.
+function quote(item, dir, open) {
+  const parts = (item.task.quote || []).map((p) => `<p>${esc(p)}</p>`);
+  if (item.capture?.source) parts.push(shot(dir, item.capture.source, 'Captura que acompaña a la tarea en la fuente', { cls: 'src' }));
+  if (!parts.length) return '';
+  return `<details class="quote"${open ? ' open' : ''}><summary>Lo que dice la fuente, tal cual</summary><div class="quote-body">${parts.join('')}</div></details>`;
+}
+
+// La verificación contra el código: qué se leyó y qué se encontró, o que no se leyó.
+function checkRows(item) {
+  if (item.kind === 'unchecked') return '<dt>Verificado en el código</dt><dd class="unverified">Sin verificar: no se ha leído el código.</dd>';
+  if (!item.check) return '';
+  const files = (item.check.files || []).map((f) => `<code>${esc(f)}</code>`).join(', ');
+  return `<dt>Verificado en el código</dt><dd>${item.check.found ? `${esc(item.check.found)} ` : ''}<span class="files">${files}</span></dd>`;
+}
+
+function card(item, dir) {
+  const { id } = item;
+  const q = item.question;
+  const partly = item.resolved?.remaining ? item.resolved : null;
+  const today = todayShot(dir, id);
+  const head = [
+    `<span class="kind k-${item.kind}">${esc(KINDS[item.kind])}</span>`,
+    item.status !== 'open' ? `<span class="status status-${item.status}">${esc(STATUS_CHIP[item.status])}</span>` : '',
+    partly ? '<span class="res-state partly">Resuelto en parte</span>' : '',
+    `<span class="grp">${esc(item.group)}</span>`,
+    item.task.ref ? `<span class="ref">${esc(item.task.ref)}</span>` : '',
+    q ? '<span class="answered" hidden>Contestada</span>' : '',
+    item.clarification ? '<span class="review" hidden>Aclarada después de tu respuesta</span>' : '',
+    `<span class="id">${esc(id)}</span>`,
+  ].join('');
+  // Con captura de hoy, dos columnas: lo pedido y la fuente a la izquierda; la captura, la aclaración y
+  // la pregunta a la derecha. Sin ella, una debajo de otra.
+  const left = [
+    `<dl><dt>Qué pide</dt><dd>${esc(item.task.asks)}</dd>`,
+    `<dt>${item.kind === 'decide' ? 'Qué queda abierto' : 'Qué hay que cambiar'}</dt><dd>${esc(item.task.change)}</dd>`,
+    checkRows(item),
+    '</dl>',
+    partly ? `<p class="done-note">Ya hecho el ${esc(partly.date)}: ${esc(partly.done)} <a href="#r_${esc(id)}">Ver antes y ahora</a></p>` : '',
+    item.note ? `<p class="note">${esc(item.note)}</p>` : '',
+    quote(item, dir, !!q),  // abierto donde hay que contestar: la pregunta se lee con la fuente delante
+    !today && !item.capture?.source ? '<p class="no-shot">Sin captura todavía</p>' : '',
+  ].join('');
+  const right = [
+    today ? shot(dir, today, `Así está hoy: ${item.title}`, { cls: 'today', caption: 'Así está hoy · se amplía al pulsarla' }) : '',
+    item.clarification ? clarification(item.clarification) : '',
+    q ? questionForm(id, q, dir) : '',
+  ].join('');
+  const foot = [
+    item.capture?.screen ? `<span><b>Pantalla:</b> ${esc(item.capture.screen)}</span>` : '',
+    item.capture?.route ? `<span><b>Dirección:</b> <code>${esc(item.capture.route)}</code></span>` : '',
+  ].join('');
+  return `<article class="card${today ? ' has-shot' : ''}" id="${esc(id)}" data-group="${esc(item.group)}" data-kind="${item.kind}" data-status="${item.status}"`
+    + `${q ? ' data-q' : ''}${item.clarification ? ` data-clarified="${esc(item.clarification.date)}"` : ''}>`
+    + `<header class="head">${head}</header><h4>${esc(item.title)}</h4>`
+    + `<div class="body"><div class="left">${left}</div><div class="right">${right}</div></div>`
+    + (foot ? `<footer class="foot">${foot}</footer>` : '') + '</article>';
+}
+
+// Caja de un arreglo hecho: lo pedido, lo hecho, lo que queda y la pantalla de antes y la de ahora.
+function resolvedBox(item, dir) {
+  const { id } = item;
+  const r = item.resolved;
+  const partly = !!r.remaining;
+  const today = todayShot(dir, id);
+  let before = '<p class="no-shot">Sin captura de antes</p>';
+  if (today) before = shot(dir, today, `Antes: ${item.title}`);
+  else if (item.capture?.source) before = shot(dir, item.capture.source, `Antes (captura de la fuente): ${item.title}`);
+  const n = r.captures.length;
+  const after = r.captures.map((rel, i) => shot(dir, rel, `Ahora${n > 1 ? ` (${i + 1} de ${n})` : ''}: ${item.title}`)).join('')
+    || '<p class="no-shot">Sin captura: no hay pantalla donde verlo.</p>';
+  const rows = [
+    `<dt>Qué pedía</dt><dd>${esc(item.task.asks)}</dd>`,
+    `<dt>Qué se ha hecho</dt><dd>${esc(r.done)}</dd>`,
+    partly ? `<dt>Queda</dt><dd>${esc(r.remaining)} <a href="#${esc(id)}">Sigue entre las pendientes</a></dd>` : '',
+    `<dt>Comprobado</dt><dd>${esc(r.checked)}</dd>`,
+  ].join('');
+  return `<article class="resolved${partly ? ' partly' : ''}" id="r_${esc(id)}" data-group="${esc(item.group)}" data-kind="${item.kind}">`
+    + '<div class="res-text"><header class="head">'
+    + `<span class="res-state">${partly ? 'Resuelto en parte' : 'Resuelto'}</span><span class="grp">${esc(item.group)}</span>`
+    + (item.task.ref ? `<span class="ref">${esc(item.task.ref)}</span>` : '') + `<span class="id">${esc(id)}</span></header>`
+    + `<h4>${esc(item.title)}</h4><dl>${rows}</dl>${quote(item, dir, false)}`
+    + `<p class="foot">Resuelto el ${esc(r.date)}</p></div>`
+    + `<div class="before-after"><div class="col"><p class="col-label">Antes</p>${before}</div>`
+    + `<div class="col"><p class="col-label">Ahora</p>${after}</div></div></article>`;
+}
+
+function countBy(list, key) {
+  const out = new Map();
+  for (const x of list) { const k = key(x); out.set(k, (out.get(k) || 0) + 1); }
+  return out;
+}
+
+// Por grupo, en qué está cada punto: resuelto, abierto, cerrado o a la espera, aplazado o de otro.
+function summaryTable(report) {
+  const columns = [['resolved', 'Resueltos'], ...Object.entries(STATUSES)];
+  const count = countBy(report.items, (it) => `${it.group}\n${stateOf(it)}`);
+  const at = (group, key) => count.get(`${group}\n${key}`) || 0;
+  const head = columns.map(([k, label]) => `<th scope="col" class="c-${k}">${esc(label)}</th>`).join('');
+  const rows = report.groups.map((g) => {
+    const cells = columns.map(([k]) => `<td class="c-${k}">${at(g, k) || '·'}</td>`).join('');
+    const total = columns.reduce((sum, [k]) => sum + at(g, k), 0);
+    return `<tr><th scope="row">${esc(g)}</th>${cells}<td class="tot">${total}</td></tr>`;
+  }).join('');
+  const foot = columns.map(([k]) => `<td class="tot c-${k}">${report.groups.reduce((sum, g) => sum + at(g, k), 0)}</td>`).join('');
+  return '<div class="table-wrap"><table class="summary">'
+    + `<thead><tr><th scope="col">Grupo</th>${head}<th scope="col">Total</th></tr></thead><tbody>${rows}</tbody>`
+    + `<tfoot><tr><th scope="row">Total</th>${foot}<td class="tot">${report.items.length}</td></tr></tfoot></table></div>`;
+}
+
+// «De las 12: 3 resueltas y 5 abiertas; ...»: la misma frase en el inicio y en «Pendientes».
+function countsSentence(report) {
+  const by = countBy(report.items, stateOf);
+  const n = (k) => by.get(k) || 0;
+  return `De ${report.items.length === 1 ? 'la' : 'las'} ${report.items.length}: <b>${n('resolved')} resuelta${n('resolved') === 1 ? '' : 's'}</b> y `
+    + `<b>${n('open')} abierta${n('open') === 1 ? '' : 's'}</b> (lo que queda por hacer); ${n('closed')} cerrada${n('closed') === 1 ? '' : 's'} o a la espera de respuesta, `
+    + `${n('deferred')} aplazada${n('deferred') === 1 ? '' : 's'} y ${n('other')} que lleva otra persona.`;
+}
+
+function filterButton(name, value, label, n, attr = '') {
+  return `<button type="button" data-filter="${name}" data-value="${esc(value)}" aria-pressed="false">${esc(label)} <span${attr}>${n}</span></button>`;
+}
+
+function groupSection(title, items, dir) {
+  if (!items.length) return '';
+  return `<section class="group"><h3>${esc(title)} <span class="n" data-n></span></h3><div class="grid">${items.map((it) => card(it, dir)).join('\n')}</div></section>`;
+}
+
+function sourceLine(source) {
+  if (!source) return '';
+  const extra = [source.kind, source.date].filter(Boolean).map(esc).join(' · ');
+  return `<p class="source">Fuente: ${esc(source.name)}${extra ? ` (${extra})` : ''}</p>`;
+}
+
+function itemsPage({ dir, report }) {
+  const { items, groups } = report;
+  const pending = items.filter(isPending);
+  const resolved = items.filter((it) => it.resolved);
+  const partly = resolved.filter((it) => it.resolved.remaining).length;
+  const withQuestion = pending.filter((it) => it.question).length;
+  const byState = countBy(items, stateOf);
+  const byGroup = countBy(pending, (it) => it.group);
+  const byKind = countBy(pending, (it) => it.kind);
+  const changes = pending.filter((it) => it.kind !== 'decide');
+  const decide = pending.filter((it) => it.kind === 'decide');
+  const inGroups = (list) => groups.map((g) => groupSection(g, list.filter((it) => it.group === g), dir)).join('');
+
+  let resolvedSection = '';
+  if (resolved.length) {
+    let sub = `${resolved.length - partly} del todo`;
+    if (partly) sub += ` y ${partly} en parte: ${partly === 1 ? 'esa sigue' : 'esas siguen'} también entre las pendientes, con lo que queda`;
+    sub += '. Cada caja enseña cómo estaba y cómo se ve ahora; las capturas se amplían al pulsarlas.';
+    resolvedSection = `<section id="resolved"><h2>Resueltos (${resolved.length} de ${items.length})</h2><p class="sub">${esc(sub)}</p>`
+      + `<div class="resolved-list">${resolved.map((it) => resolvedBox(it, dir)).join('\n')}</div></section>`;
+  }
+  const statusButtons = Object.entries(STATUSES).map(([k, label]) => filterButton('status', k, label, byState.get(k) || 0)).join('')
+    + filterButton('status', 'resolved', 'Resueltos', resolved.length);
+  const groupButtons = groups.map((g) => filterButton('group', g, g, byGroup.get(g) || 0)).join('');
+  const kindButtons = Object.entries(KINDS).filter(([k]) => byKind.get(k)).map(([k, label]) => filterButton('kind', k, label, byKind.get(k))).join('');
+  const questionButtons = filterButton('q', 'unanswered', 'Sin contestar', withQuestion, ' data-q-count="unanswered"')
+    + filterButton('q', 'answered', 'Contestadas', 0, ' data-q-count="answered"')
+    + filterButton('q', 'review', 'Aclaradas por revisar', 0, ' data-q-count="review"');
+  const withShot = items.filter((it) => todayShot(dir, it.id)).length;
+
+  return `<div class="wrap">
+<header class="page-head">
+<h1>${esc(report.title)}</h1>
+${sourceLine(report.source)}
+${report.intro ? `<p class="lead">${esc(report.intro)}</p>` : ''}
+${summaryTable(report)}
+<p class="counts">${countsSentence(report)}${resolved.length ? ' <a href="#resolved">Ver los resueltos</a>' : ''}</p>
+<div class="progress">
+<strong data-answered>Contestadas 0 de ${withQuestion}</strong>
+<span class="bar" aria-hidden="true"><span id="bar"></span></span>
+<span class="txt">${withQuestion} ${withQuestion === 1 ? 'tarjeta lleva' : 'tarjetas llevan'} una pregunta. Se contesta en la propia tarjeta: se marca una opción, se matiza si hace falta y «Guardar». Se puede cambiar cuando se quiera; las respuestas se quedan en este equipo.</span>
+<button type="button" id="go-unanswered">Ver las que faltan</button>
+</div>
+<p class="no-server" id="no-server" hidden>Las respuestas no se pueden guardar: la página se ha abierto sin su servidor.</p>
+</header>
+</div>
+<nav class="filters" aria-label="Filtros"><div class="wrap">
+<div class="row line"><button type="button" id="fold" aria-expanded="true" aria-controls="filters-body">Filtros</button><p id="count" aria-live="polite"></p><span class="active" id="active"></span><button type="button" id="clear" hidden>Quitar filtros</button><span class="answered-count" data-answered>Contestadas 0 de ${withQuestion}</span></div>
+<div id="filters-body">
+<div class="row"><span class="label">Estado</span>${statusButtons}</div>
+<div class="row"><span class="label">Grupo</span>${groupButtons}</div>
+<div class="row"><span class="label">Tipo</span>${kindButtons}</div>
+<div class="row"><span class="label">Preguntas</span>${questionButtons}</div>
+</div>
+</div></nav>
+<main class="wrap">
+${resolvedSection}
+<section id="changes">
+<h2>Cambios</h2>
+<p class="sub">«Falta»: no está en el código. «A medias»: está una parte. «Se da por hecho»: la fuente dice que está y no lo está del todo. «Sin verificar»: no se ha podido leer el código.</p>
+${inGroups(changes)}
+</section>
+<section id="decide">
+<h2>Hay que decidir</h2>
+<p class="sub">Lo que espera una respuesta antes de poder hacerse. Cada una lleva su pregunta para contestar aquí mismo, o lo que ya se decidió.</p>
+${inGroups(decide)}
+</section>
+<footer class="page-foot">
+<p>${items.length} ${items.length === 1 ? 'punto' : 'puntos'}: ${pending.length} ${pending.length === 1 ? 'pendiente' : 'pendientes'} y ${resolved.length} ${resolved.length === 1 ? 'resuelto' : 'resueltos'} (${partly} en parte) · ${withShot} con captura de hoy.</p>
+</footer>
+</main>`;
+}
+
+function blocker(today) {
+  return today.blocker ? `<div class="blocker"><b>${esc(today.blocker.title)}</b>${esc(today.blocker.text)}</div>` : '';
+}
+
+const stepState = (s) => `<span class="step-state ${s.status}">${STEP_STATES[s.status]}</span>`;
+
+// Lo del día de un vistazo: el bloqueo, lo que falta por contestar, el plan, lo que está en marcha y las cuentas.
+function homePage({ report, today }) {
+  const { steps } = today.plan;
+  const done = steps.filter((s) => s.status === 'done').length;
+  const questions = today.points.map((p) => `<li data-question="${esc(p.id)}"><a href="now.html#${esc(p.id)}">${esc(p.title)}</a></li>`).join('');
+  const stepList = steps.map((s) => `<li>${esc(s.title)}${stepState(s)}</li>`).join('');
+  const doing = today.in_progress.map((a) => `<li>${hasN(a.n) ? `nº ${esc(a.n)}: ` : ''}${esc(a.short || a.text)}</li>`).join('');
+  return `<main class="wrap">
+<header class="page-head"><h1>Inicio</h1><p class="lead">Cómo va el día, de un vistazo.</p></header>
+${blocker(today)}
+<div class="home">
+<section class="panel"><h2>Esperan tu respuesta: <span data-unanswered>${today.points.length}</span></h2>
+<ul>${questions}</ul><p data-all-answered${today.points.length ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html">Contestar en Tratando →</a></section>
+<section class="panel"><h2>${esc(today.plan.title)}: ${done} de ${steps.length} pasos hechos</h2>
+${stepList ? `<ul>${stepList}</ul>` : '<p>Sin plan por ahora.</p>'}<a class="go" href="plan.html">Ver el plan →</a></section>
+<section class="panel"><h2>En marcha</h2>${doing ? `<ul>${doing}</ul>` : '<p>Nada ahora mismo.</p>'}
+<a class="go" href="now.html#in-progress">Ver cómo va cada uno →</a></section>
+<section class="panel"><h2>${esc(report.title)}</h2>
+<p>${countsSentence(report)}</p>
+<a class="go" href="items.html">Ver las tarjetas →</a></section>
+</div>
+</main>`;
+}
+
+function planPage({ today }) {
+  const steps = today.plan.steps.map((s) => `<li class="${s.status}"><p class="step">${esc(s.title)}${stepState(s)}</p>`
+    + (s.text ? `<p>${esc(s.text)}</p>` : '')
+    + (s.detail ? `<ul>${s.detail.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : '') + '</li>').join('');
+  return `<main class="wrap">
+<header class="page-head"><h1>${esc(today.plan.title)}</h1></header>
+${blocker(today)}
+${steps ? `<section class="plan"><ol>${steps}</ol></section>` : '<p class="empty-state">Sin plan por ahora.</p>'}
+</main>`;
+}
+
+function point(p, dir) {
+  const see = (p.resolved || []).map((id) => `<p class="see"><a href="items.html#r_${esc(id)}">Ver cómo quedó, antes y ahora (${esc(id)}) →</a></p>`).join('');
+  // La propuesta va dentro de la pregunta; a la izquierda, lo que hay hoy.
+  return `<article class="point" id="${esc(p.id)}"${p.clarification ? ` data-clarified="${esc(p.clarification.date)}"` : ''}>`
+    + `<header class="head"><span class="grp">${esc(p.group)}</span>${hasN(p.n) ? `<span class="n-src">nº ${esc(p.n)}</span>` : ''}`
+    + '<span class="answered" hidden>Contestada</span>'
+    + (p.clarification ? '<span class="review" hidden>Aclarada después de tu respuesta</span>' : '') + '</header>'
+    + `<h4>${esc(p.title)}</h4>`
+    + `<div><dl class="txt"><dt>Cómo está</dt><dd>${esc(p.now)}</dd></dl>${see}${p.clarification ? clarification(p.clarification) : ''}</div>`
+    + `${questionForm(p.id, { ...p.question, context: p.proposal }, dir)}</article>`;
+}
+
+const lines = (list) => (list.length
+  ? `<ul class="plain-list">${list.map((a) => `<li>${hasN(a.n) ? `<b>nº ${esc(a.n)}</b>` : ''}${esc(a.text)}</li>`).join('')}</ul>`
+  : '<p class="empty-state">Nada.</p>');
+
+function nowPage({ dir, report, today }) {
+  const resolved = report.items.filter((it) => it.resolved);
+  const rows = resolved.map((it) => `<tr><td>${hasN(it.task.n) ? esc(it.task.n) : '—'}</td><td>${esc(it.group)}</td>`
+    + `<td>${esc(it.title)}${it.resolved.remaining ? ` <i>Queda: ${esc(it.resolved.remaining)}</i>` : ''}</td>`
+    + `<td><a href="items.html#r_${esc(it.id)}">Ver antes y ahora</a></td></tr>`).join('');
+  const table = rows
+    ? '<table class="done-table"><thead><tr><th scope="col">Nº</th><th scope="col">Grupo</th><th scope="col">Qué</th><th scope="col"></th></tr></thead>'
+      + `<tbody>${rows}</tbody></table>`
+    : '<p class="empty-state">Nada todavía.</p>';
+  return `<main class="wrap">
+<header class="page-head">
+<h1>Tratando</h1>
+<p class="lead">Lo que está abierto ahora mismo, con lo que se propone en cada punto. Se contesta aquí: marca una opción y «Guardar» (la primera es la recomendada). La página se pone al día sola. <strong data-answered></strong></p>
+<p class="no-server" id="no-server" hidden>Las respuestas no se pueden guardar: la página se ha abierto sin su servidor.</p>
+</header>
+${blocker(today)}
+<section><h2>Para decidir</h2>
+${today.points.map((p) => point(p, dir)).join('\n') || '<p class="empty-state">Nada por decidir ahora.</p>'}
+</section>
+<section id="in-progress"><h2>En marcha</h2><p class="sub">Decidido y haciéndose ahora.</p>${lines(today.in_progress)}</section>
+<section><h2>Decidido, sin nada que hacer</h2>${lines(today.decided)}</section>
+<section><h2>Aparcado</h2><p class="sub">No se toca hasta que se diga.</p>${lines(today.parked)}</section>
+<section><h2>${esc(today.done.title)} (${resolved.length})</h2><p class="sub">${today.done.sub ? `${esc(today.done.sub)} ` : ''}Cada fila lleva a su caja de «Resueltos» en Pendientes, con la pantalla de antes y la de ahora.</p>${table}</section>
+</main>`;
+}
+
+// La barra de arriba, con el apartado actual marcado y cuántas preguntas de hoy faltan por contestar.
+function menu(current, today) {
+  const ids = today.points.map((p) => p.id);
+  const links = SECTIONS.map(([key, file, label]) => `<a href="${file}"${key === current ? ' aria-current="page"' : ''}>${esc(label)}`
+    + (key === 'now' ? `<span class="badge" data-unanswered title="Preguntas sin contestar"${ids.length ? '' : ' hidden'}>${ids.length}</span>` : '')
+    + '</a>').join('');
+  return `<nav class="menu" aria-label="Apartados" data-questions="${esc(ids.join(' '))}"><div class="wrap"><strong class="brand">TANDEM REPORTES</strong>${links}</div></nav>`;
+}
+
+function shell(key, title, body, loaded) {
+  return `<!DOCTYPE html>
+<html lang="es" data-page="${key}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>${esc(title)} · ${esc(loaded.report.title)}</title>
+<style>${CSS}</style>
+</head>
+<body>
+${menu(key, loaded.today)}
+<p class="data-error" id="data-error" role="alert" hidden></p>
+${body}
+<dialog id="viewer" aria-label="Captura ampliada"><img alt=""><p></p></dialog>
+<script>${JS}</script>
+</body>
+</html>
+`;
+}
+
+// { 'index.html': html, ... } de un reporte SIN errores (loadReport).
+export function renderSite(loaded) {
+  if (loaded.errors.length) throw new Error('the report has errors: it is not rendered');
+  return {
+    'index.html': shell('index', 'Inicio', homePage(loaded), loaded),
+    'plan.html': shell('plan', loaded.today.plan.title, planPage(loaded), loaded),
+    'now.html': shell('now', 'Tratando', nowPage(loaded), loaded),
+    'items.html': shell('items', 'Pendientes', itemsPage(loaded), loaded),
+  };
+}
+
+// Escribe site/. Una página que no cambia no se toca: quien la tiene abierta no recarga por nada.
+export function writeSite(dir, pages) {
+  const site = join(dir, 'site');
+  mkdirSync(site, { recursive: true });
+  const written = [];
+  for (const [name, html] of Object.entries(pages)) {
+    const file = join(site, name);
+    let old = null;
+    try { old = readFileSync(file, 'utf8'); } catch { /* aún no existe */ }
+    if (old === html) continue;
+    const tmp = `${file}.tmp`;
+    writeFileSync(tmp, html);
+    renameSync(tmp, file);
+    written.push(name);
+  }
+  return written;
+}

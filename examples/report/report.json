@@ -1,0 +1,93 @@
+{
+  "title": "Pendientes de la revisión de ejemplo",
+  "intro": "Datos de ejemplo, inventados. Lo que pedía el documento de revisión, comparado con el código de hoy: lo que ya estaba hecho no aparece.",
+  "source": { "name": "Revisión de ejemplo", "kind": "Word", "date": "01/01/2027" },
+  "groups": ["Facturación", "Fiscal y contabilidad", "Laboral", "Configuración"],
+  "items": [
+    {
+      "id": "fac-01",
+      "group": "Facturación",
+      "title": "Buscar facturas por rangos",
+      "kind": "missing",
+      "task": {
+        "asks": "Poder filtrar las facturas por un rango de números y de fechas.",
+        "change": "Añadir «desde / hasta» a la cabecera de la tabla.",
+        "ref": "Revisión de ejemplo · punto 1",
+        "n": 1,
+        "quote": ["Texto de ejemplo del documento, tal cual lo escribió quien lo pidió."]
+      },
+      "capture": { "screen": "Facturación › Facturas", "route": "/billing/invoices", "steps": "Entrar en Facturación y abrir Facturas." },
+      "check": { "files": ["front/src/pages/Invoices.vue"], "found": "La tabla sólo busca por texto: no hay filtro de rango." }
+    },
+    {
+      "id": "fac-02",
+      "group": "Facturación",
+      "title": "Avisar si al banco le falta el BIC",
+      "kind": "partial",
+      "task": {
+        "asks": "Que el fichero de la remesa avise de lo que le falta al banco.",
+        "change": "Hoy sólo avisa de una parte.",
+        "ref": "Revisión de ejemplo · punto 2",
+        "n": 2
+      },
+      "capture": { "screen": "Facturación › Remesas", "route": "/billing/remittances" },
+      "check": { "files": ["front/src/pages/Remittances.vue", "back/app/remittances/sepa.py"], "found": "Se comprueba el IBAN; el BIC y el sufijo no." },
+      "resolved": {
+        "date": "01/01/2027",
+        "done": "El fichero avisa ya si al banco le falta el BIC.",
+        "checked": "Visto en pantalla con datos de prueba.",
+        "captures": [],
+        "remaining": "Falta el aviso del sufijo."
+      }
+    },
+    {
+      "id": "fis-01",
+      "group": "Fiscal y contabilidad",
+      "title": "El haber del asiento, ¿al revés?",
+      "kind": "decide",
+      "task": {
+        "asks": "Que el asiento se lea en dos líneas, debe y haber.",
+        "change": "No está claro qué piden.",
+        "ref": "Revisión de ejemplo · punto 3",
+        "n": 3
+      },
+      "capture": { "screen": "Contabilidad › Entrada de asientos", "route": "/accounting/entry" },
+      "question": {
+        "context": "El dibujo del documento pone la cuenta del haber a la derecha.",
+        "text": "¿Se pone la línea del haber al revés?",
+        "options": ["Sí: como el dibujo", "No: se queda como está"]
+      }
+    },
+    {
+      "id": "lab-01",
+      "group": "Laboral",
+      "title": "Opción nueva en un desplegable",
+      "kind": "unchecked",
+      "task": {
+        "asks": "Falta una opción en el campo de la ficha.",
+        "change": "Añadirla con su texto.",
+        "ref": "Revisión de ejemplo · punto 4",
+        "n": 4
+      },
+      "capture": { "screen": "Laboral › Ficha del trabajador", "route": "/laboral/staff/:id/edit" },
+      "status": "other",
+      "note": "La lleva otra persona."
+    },
+    {
+      "id": "cfg-01",
+      "group": "Configuración",
+      "title": "Un texto que dice lo que no es",
+      "kind": "claimed",
+      "task": {
+        "asks": "El error de una pantalla nombra otro código.",
+        "change": "Cambiar el texto.",
+        "ref": "Revisión de ejemplo · punto 5",
+        "n": 5
+      },
+      "capture": { "screen": "Configuración › Tablas", "route": "/settings/tables" },
+      "check": { "files": ["front/src/pages/Tables.vue"], "found": "El mensaje sigue nombrando el código antiguo." },
+      "status": "closed",
+      "note": "Cerrada: a la espera de que contesten."
+    }
+  ]
+}

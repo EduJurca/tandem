@@ -1,0 +1,238 @@
+#!/usr/bin/env node
+// report.test.mjs — los reportes sin navegador: los requisitos mínimos (report-model), las páginas
+// (report-render), lo que el servidor sirve y a quién (report-server) y el CLI (report.mjs).
+// Sin dependencias: mini-runner. Uso: node tests/report.test.mjs
+
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const TMP = mkdtempSync(join(tmpdir(), 'tandem-report-test-'));
+process.env.TANDEM_DATA_DIR = join(TMP, 'data');  // antes de cargar los módulos: el CLI escribe ahí
+
+const { loadReport, validate } = await import('../scripts/report-model.mjs');
+const { renderSite, writeSite } = await import('../scripts/report-render.mjs');
+const { createReportServer } = await import('../scripts/report-server.mjs');
+const { main } = await import('../scripts/report.mjs');
+
+let pass = 0; let fail = 0;
+function ok(desc, cond) {
+  if (cond) { pass++; process.stdout.write(`  ✓ ${desc}\n`); }
+  else { fail++; process.stdout.write(`  ✗ ${desc}\n`); }
+}
+
+// PNG de 1×1: lo justo para que exista una captura.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+const example = () => JSON.parse(readFileSync(join(ROOT, 'examples', 'report', 'report.json'), 'utf8'));
+const exampleToday = () => JSON.parse(readFileSync(join(ROOT, 'examples', 'report', 'today.json'), 'utf8'));
+function freshDir(name) {
+  const dir = join(TMP, name);
+  cpSync(join(ROOT, 'examples', 'report'), dir, { recursive: true });
+  mkdirSync(join(dir, 'captures'), { recursive: true });
+  return dir;
+}
+const minimal = (over = {}) => ({
+  title: 'T', groups: ['G'],
+  items: [{ id: 'a-1', group: 'G', title: 'Uno', kind: 'unchecked', task: { asks: 'pide', change: 'cambia' }, ...over }],
+});
+const errorsOf = (report, today = null, dir = TMP) => validate(report, today, dir).errors;
+const has = (errors, text) => errors.some((e) => e.includes(text));
+
+// ----- los requisitos mínimos -----
+process.stdout.write('[report model]\n');
+{
+  const dir = freshDir('model');
+  const loaded = loadReport(dir);
+  ok('the example report is valid, with no warnings', loaded.errors.length === 0 && loaded.warnings.length === 0);
+  ok('defaults: status open, step todo', loaded.report.items[0].status === 'open' && loaded.today.plan.steps[2].status === 'todo');
+
+  ok('the minimum: title, groups and one item with its task', errorsOf(minimal()).length === 0);
+  ok('no title, no groups, no items → three errors', errorsOf({}).length === 3);
+  ok('an empty list of items is not a report', has(errorsOf({ title: 'T', groups: ['G'], items: [] }), 'at least one item'));
+  ok('an item without task.asks is rejected', has(errorsOf(minimal({ task: { change: 'x' } })), 'task.asks'));
+  ok('a group that is not declared is rejected', has(errorsOf(minimal({ group: 'Otro' })), 'not in groups'));
+  ok('a bad id is rejected', has(errorsOf(minimal({ id: 'Fac 01' })), 'id:'));
+  const twice = minimal(); twice.items.push({ ...twice.items[0] });
+  ok('a repeated id is rejected', has(errorsOf(twice), 'repeated'));
+
+  // La verificación: quien afirma algo del código dice qué leyó.
+  ok('"missing" without check.files is rejected', has(errorsOf(minimal({ kind: 'missing' })), 'check.files'));
+  ok('"missing" with the files read is valid', errorsOf(minimal({ kind: 'missing', check: { files: ['a.vue'] } })).length === 0);
+  ok('"unchecked" cannot carry a check', has(errorsOf(minimal({ check: { files: ['a.vue'] } })), 'cannot carry a check'));
+  ok('"decide" needs a question or a note', has(errorsOf(minimal({ kind: 'decide' })), 'needs a question'));
+  ok('"decide" with a note is valid', errorsOf(minimal({ kind: 'decide', note: 'Decidido: no.' })).length === 0);
+  ok('an unknown kind names the valid ones', has(errorsOf(minimal({ kind: 'falta' })), 'missing, partial'));
+
+  const q = (options) => minimal({ kind: 'decide', question: { text: '¿?', options } });
+  ok('a question with one option is rejected', has(errorsOf(q(['Sí'])), '2 to 4'));
+  ok('a question with five options is rejected', has(errorsOf(q(['1', '2', '3', '4', '5'])), '2 to 4'));
+  ok('two options with the same text are rejected', has(errorsOf(q(['Sí', 'Sí'])), 'same text'));
+  ok('a clarification needs its question', has(errorsOf(minimal({ clarification: { date: '2027-01-01T10:00', text: ['x'] } })), 'goes with a question'));
+
+  ok('status "open" written out is valid', errorsOf(minimal({ status: 'open' })).length === 0);
+  ok('an unknown status names the valid ones', has(errorsOf(minimal({ status: 'pausada' })), 'open, closed'));
+  const done = { date: '01/01/2027', done: 'hecho', checked: 'visto', captures: [] };
+  ok('resolved needs how it was verified', has(errorsOf(minimal({ resolved: { ...done, checked: '' } })), 'resolved.checked'));
+  ok('fully resolved with a question still open is rejected', has(errorsOf({ ...q(['Sí', 'No']), items: [{ ...q(['Sí', 'No']).items[0], resolved: done }] }), 'still has a question'));
+
+  ok('a capture outside captures/ is rejected', has(errorsOf(minimal({ capture: { source: '../secret.png' } })), 'under captures/'));
+  ok('a capture that climbs out is rejected', has(errorsOf(minimal({ capture: { source: 'captures/../../x.png' } })), 'under captures/'));
+  ok('a capture that does not exist is rejected', has(errorsOf(minimal({ capture: { source: 'captures/no.png' } }), null, dir), 'does not exist'));
+  const typo = validate(minimal({ titel: 'x' }), null, TMP);
+  ok('an unknown key is a warning, not an error', typo.errors.length === 0 && typo.warnings.some((w) => w.includes('titel')));
+
+  ok('today.json with only a plan is valid', errorsOf(minimal(), { plan: { steps: [{ title: 'Paso' }] } }).length === 0);
+  ok('an unknown step status is rejected', has(errorsOf(minimal(), { plan: { steps: [{ title: 'Paso', status: 'en marcha' }] } }), 'done, doing, todo'));
+  const clash = exampleToday(); clash.points[0].id = 'fac-01';
+  ok('a point cannot take the id of an item', has(errorsOf(example(), clash), 'share one space'));
+  const ghost = exampleToday(); ghost.points[0].resolved = ['fac-01'];
+  ok('a point can only link to items that are resolved', has(errorsOf(example(), ghost), 'not a resolved item'));
+
+  writeFileSync(join(dir, 'report.json'), '{');
+  const broken = loadReport(dir);
+  ok('broken JSON is an error with the file name, not a crash', broken.errors.length === 1 && broken.errors[0].startsWith('report.json: is not valid JSON'));
+}
+
+// ----- las páginas -----
+process.stdout.write('[report render]\n');
+{
+  const dir = freshDir('render');
+  writeFileSync(join(dir, 'captures', 'fac-01.png'), PNG);
+  const report = example();
+  report.items[0].title = '<script>alert(1)</script>';
+  report.title = 'Título con "comillas" & <b>';
+  writeFileSync(join(dir, 'report.json'), JSON.stringify(report));
+  const pages = renderSite(loadReport(dir));
+  ok('four pages', Object.keys(pages).join() === 'index.html,plan.html,now.html,items.html');
+  ok('text from the data is escaped', !pages['items.html'].includes('<script>alert(1)') && pages['items.html'].includes('&lt;script&gt;alert(1)'));
+  ok('the title is escaped in <title> and <h1>', pages['items.html'].includes('<h1>Título con &quot;comillas&quot; &amp; &lt;b&gt;</h1>'));
+  ok('the item with captures/<id>.png shows it', /id="fac-01"[^>]*>/.test(pages['items.html']) && pages['items.html'].includes('class="card has-shot" id="fac-01"'));
+  ok('every card carries the check against the code or says there was none',
+    pages['items.html'].includes('La tabla sólo busca por texto') && pages['items.html'].includes('Sin verificar: no se ha leído el código.'));
+  ok('the pages carry no reference to the data files', !/report\.json|answers\.json/.test(pages['items.html'].replace(/<script>[\s\S]*<\/script>/, '')));
+  ok('first write: four files', writeSite(dir, pages).length === 4);
+  ok('second write: nothing changes', writeSite(dir, pages).length === 0);
+
+  rmSync(join(dir, 'today.json'));
+  const alone = renderSite(loadReport(dir));
+  ok('without today.json the four pages are still there', Object.keys(alone).length === 4 && alone['plan.html'].includes('Sin plan por ahora.'));
+  ok('without points the badge is hidden', alone['index.html'].includes('data-unanswered title="Preguntas sin contestar" hidden>0<'));
+}
+
+// ----- el servidor -----
+process.stdout.write('[report server]\n');
+{
+  const dir = freshDir('server');
+  writeFileSync(join(dir, 'captures', 'fac-01.png'), PNG);
+  writeFileSync(join(dir, 'captures', 'notes.txt'), 'no es una imagen');
+  const server = createReportServer(dir, { port: 0, watchMs: 0 });
+  const { port, errors } = await server.listen();
+  const here = `127.0.0.1:${port}`;
+  // http.request y no fetch: hay que poder mentir en Host, y pedir rutas sin normalizar.
+  const call = (path, { method = 'GET', headers = {}, body } = {}) => new Promise((done, failed) => {
+    const req = request({ host: '127.0.0.1', port, path, method, headers: { Host: here, ...headers } }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        let data = null;
+        try { data = JSON.parse(text); } catch { /* no es JSON */ }
+        done({ status: res.statusCode, type: res.headers['content-type'] || '', text, data });
+      });
+    });
+    req.on('error', failed);
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
+  const post = (payload, headers = { 'Content-Type': 'application/json' }) => call('/api/answers', { method: 'POST', headers, body: JSON.stringify(payload) });
+
+  ok('it builds on start', errors.length === 0 && existsSync(join(dir, 'site', 'items.html')));
+  ok('/ is the index', (await call('/')).text.includes('data-page="index"'));
+  ok('the four pages are served', (await Promise.all(['index', 'plan', 'now', 'items'].map((p) => call(`/${p}.html`)))).every((r) => r.status === 200 && r.type.startsWith('text/html')));
+  ok('a capture is served as an image', (await call('/captures/fac-01.png')).type === 'image/png');
+
+  // Sólo las páginas y las imágenes: los datos no salen como ficheros.
+  for (const path of ['/report.json', '/today.json', '/answers.json', '/site/', '/site/index.html', '/captures/', '/captures/notes.txt',
+    '/captures/../report.json', '/captures/%2e%2e/report.json', '/captures/..%2Freport.json', '/captures/%2e%2e/captures/%2e%2e/site/index.html.png', '/.git/config']) {
+    ok(`${path} is not served`, (await call(path)).status === 404);
+  }
+
+  // A quién se atiende.
+  const evil = { Host: `evil.example:${port}` };
+  ok('another Host gets no page', (await call('/items.html', { headers: evil })).status === 403);
+  ok('another Host gets no capture', (await call('/captures/fac-01.png', { headers: evil })).status === 403);
+  ok('another Host gets no answers', (await call('/api/answers', { headers: evil })).status === 403);
+  ok('localhost is the page too', (await call('/items.html', { headers: { Host: `localhost:${port}` } })).status === 200);
+  ok('another Origin is rejected', (await call('/api/answers', { headers: { Origin: 'http://evil.example' } })).status === 403);
+  ok('a capture embedded by another site is rejected', (await call('/captures/fac-01.png', { headers: { 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'no-cors', 'Sec-Fetch-Dest': 'image' } })).status === 403);
+  ok('a page framed by another site is rejected', (await call('/items.html', { headers: { 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'iframe' } })).status === 403);
+  ok('a page opened from a link elsewhere is served', (await call('/items.html', { headers: { 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document' } })).status === 200);
+  ok('a page cannot be written to', (await call('/items.html', { method: 'POST' })).status === 405);
+
+  // Respuestas.
+  const saved = await post({ id: 'fis-01', option: 1, text: '  con matiz ' });
+  ok('a valid answer is saved with the wording of the moment', saved.status === 200 && saved.data.answer.option_text === 'Sí: como el dibujo' && saved.data.answer.text === 'con matiz' && saved.data.answer.question === '¿Se pone la línea del haber al revés?');
+  ok('a point of today.json can be answered too', (await post({ id: 't-subir', option: 2 })).data.answer.option_text === 'Todavía no');
+  ok('text alone is an answer', (await post({ id: 't-sufijo', text: 'depende' })).data.answer.option === null);
+  ok('an option that does not exist → 400', (await post({ id: 'fis-01', option: 9 })).status === 400);
+  ok('neither option nor text → 400', (await post({ id: 'fis-01', text: '   ' })).status === 400);
+  ok('an item without a question → 404', (await post({ id: 'fac-01', option: 1 })).status === 404);
+  ok('not JSON → 415', (await post({ id: 'fis-01', option: 1 }, { 'Content-Type': 'text/plain' })).status === 415);
+  ok('too long → 413 or 400', [400, 413].includes((await post({ id: 'fis-01', text: 'x'.repeat(30000) })).status));
+  ok('answers are listed', Object.keys((await call('/api/answers')).data.answers).sort().join() === 'fis-01,t-subir,t-sufijo');
+  ok('an answer is removed', (await call('/api/answers?id=t-subir', { method: 'DELETE' })).data.removed === 't-subir' && !(await call('/api/answers')).data.answers['t-subir']);
+
+  const state = (await call('/api/state')).data;
+  ok('state: the four pages, the answers and no error', Object.keys(state.pages).join() === 'index,plan,now,items' && state.answers !== '' && state.error === '');
+
+  // Datos rotos: se dice, no se corta la conexión y no se pisa nada.
+  const good = readFileSync(join(dir, 'report.json'), 'utf8');
+  writeFileSync(join(dir, 'report.json'), '{');
+  const refused = await post({ id: 'fis-01', option: 2 });
+  ok('saving with a broken report.json → 500 with a message', refused.status === 500 && refused.data.error.includes('no se pueden leer'));
+  server.rebuild();
+  ok('state carries the error and the pages stay', (await call('/api/state')).data.error.includes('report.json') && (await call('/items.html')).status === 200);
+  writeFileSync(join(dir, 'report.json'), good);
+  server.rebuild();
+  ok('fixed data clears the error', (await call('/api/state')).data.error === '');
+  writeFileSync(join(dir, 'answers.json'), 'roto');
+  ok('a broken answers.json is not overwritten', (await post({ id: 'fis-01', option: 2 })).status === 500 && readFileSync(join(dir, 'answers.json'), 'utf8') === 'roto');
+  await server.close();
+}
+
+// ----- el CLI -----
+process.stdout.write('[report cli]\n');
+{
+  const run = async (...argv) => { const out = []; let code; try { code = await main(argv, (l) => out.push(l)); } catch (e) { code = 1; out.push(`threw: ${e.message}`); } return { code, out: out.join('\n') }; };
+  const made = await run('init', 'prueba', '--title', 'Una prueba');
+  const dir = join(TMP, 'data', 'reports', 'prueba');
+  ok('init creates the folder in the data dir', made.code === 0 && existsSync(join(dir, 'report.json')) && existsSync(join(dir, 'captures')));
+  ok('init twice refuses', (await run('init', 'prueba')).out.includes('already has a report.json'));
+  const empty = await run('check', 'prueba');
+  ok('the skeleton is not a report yet', empty.code === 1 && empty.out.includes('at least one item'));
+  ok('list shows it', (await run('list')).out.includes('prueba\tUna prueba'));
+  ok('path prints the folder', (await run('path', 'prueba')).out === dir);
+
+  writeFileSync(join(dir, 'report.json'), JSON.stringify(example()));
+  const checked = await run('check', 'prueba');
+  ok('check: ok, and what the pattern still lacks', checked.code === 0 && checked.out.includes('unchecked: lab-01') && checked.out.includes('no capture yet: fac-01'));
+  const image = join(TMP, 'pantalla.png');
+  writeFileSync(image, PNG);
+  ok('shot files the capture of the item', (await run('shot', 'prueba', 'fac-01', image)).code === 0 && existsSync(join(dir, 'captures', 'fac-01.png')));
+  ok('shot --after names the file to list', (await run('shot', 'prueba', 'fac-02', image, '--after')).out.includes('captures/fac-02.after-1.png'));
+  ok('shot refuses an id that is not an item', (await run('shot', 'prueba', 'nope', image)).out.includes('not an item'));
+  ok('check sees the new capture', !(await run('check', 'prueba')).out.includes('fac-01,'));
+  const built = await run('build', 'prueba');
+  ok('build writes site/', built.code === 0 && existsSync(join(dir, 'site', 'index.html')));
+  const answers = JSON.parse((await run('answers', 'prueba')).out);
+  ok('answers: nothing answered, one question waiting', answers.answered.length === 0 && answers.unanswered.map((u) => u.id).join() === 'fis-01');
+  ok('a path works as well as a name', (await run('check', dir)).code === 0);
+  ok('an unknown command fails', (await run('nope')).code === 1);
+}
+
+rmSync(TMP, { recursive: true, force: true });
+process.stdout.write(`\nreport: ${pass} ok, ${fail} failures\n`);
+process.exit(fail ? 1 : 0);

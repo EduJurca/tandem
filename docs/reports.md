@@ -1,0 +1,76 @@
+# Reports
+
+A report is a local page to go through a list of requests with whoever asked for them. Claude writes
+it from what you bring (a Word, a PDF, an email, your notes); you read it in tandem's Chrome, answer the
+questions on the page, and Claude carries on from your answers.
+
+> Here is the review document for the billing module. Make a report of what is left to do.
+
+## What is in a report
+
+Every item follows the same pattern:
+
+1. **The task**: what is asked, in the requester's words, and what has to change.
+2. **The related capture**: the screen it is about, as it is today (and the one that came with the
+   request, if there was one).
+3. **The check against the code**, when Claude could read it: which files it read and what it found.
+   An item whose code was not read is labelled "Sin verificar"; it is never presented as checked.
+
+When something cannot be done without a decision, the item carries a closed question (2 to 4 options,
+the recommended one first). You pick one, add a note if you want, and press "Guardar". When an item is
+done it moves to "Resueltos" with the screen before and after, what was done and how it was verified.
+
+## The pages
+
+| Page | What it shows |
+|---|---|
+| Inicio | The day at a glance: what blocks the work, the questions waiting for you, the plan, what is in progress |
+| Plan de hoy | The steps of the day: done, in progress or pending |
+| Tratando | What is open right now, each point with its question |
+| Pendientes | Every item as a card, with filters by status, group, kind and questions |
+
+The pages reload by themselves when Claude changes the data or adds a capture. If you are in the
+middle of writing an answer, they tell you instead of reloading. The interface is in Spanish for now.
+
+## Where it lives
+
+`~/.claude/tandem/reports/<name>/` (under `TANDEM_DATA_DIR` if you set it):
+
+| File | What it is |
+|---|---|
+| `report.json` | The items |
+| `today.json` | Optional: blocker, plan, points to decide, in progress, decided, parked |
+| `captures/` | The images; `captures/<id>.png` is how the item looks today |
+| `answers.json` | What you answered on the page |
+| `site/` | The generated pages |
+
+Captures of a real application show real people's data, which is why a report is kept in tandem's data
+dir and not in your project: **do not copy it into a repository.**
+
+## The command
+
+```
+tandem-report init <name> [--title <text>]    create the folder with an empty report.json
+tandem-report check <report>                  validate, and say what each item still lacks
+tandem-report build <report>                  write the pages
+tandem-report serve <report> [--port <n>]     serve on 127.0.0.1 (default 8799), rebuild on change
+tandem-report shot <report> <id> <image> [--after]
+tandem-report answers <report>                what was answered and what waits, as JSON
+tandem-report list | path <name>
+```
+
+`<report>` is a name or the path to a report's folder. From Claude Code it is `/tandem:report …`.
+The format of the two data files and the rules for writing them are in the
+[`report` skill](../skills/report/SKILL.md); there is a made-up example in
+[`examples/report/`](../examples/report/).
+
+## Security
+
+- The server listens only on `127.0.0.1`.
+- It answers only its own page: every request (pages and captures too, not just the answers) must
+  carry the server's own `Host`, and no foreign `Origin` or `Sec-Fetch-Site`. Without that, a website
+  could read your captures by pointing a name of its own at `127.0.0.1`.
+- It serves the four pages and the images under `captures/`, nothing else: not the data files, not
+  the answers, no folder listings.
+- Like the debugging port, it has no password: any program on your computer can read the report while
+  it is being served. Stop the server when the review is over.
