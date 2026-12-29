@@ -91,9 +91,12 @@
     document.querySelectorAll('.group').forEach(function (g) {
       var n = g.querySelectorAll('.card:not([hidden])').length;
       g.hidden = n === 0; var s = g.querySelector('[data-n]'); if (s) s.textContent = '· ' + n;
+      // Con un grupo elegido, su subtítulo sobra: ya lo dice el filtro.
+      g.querySelector('h3').hidden = !!state.group;
     });
     document.querySelectorAll('main > section').forEach(function (s) {
-      s.hidden = s.querySelectorAll('.card:not([hidden]),.resolved:not([hidden])').length === 0;
+      var n = s.querySelectorAll('.card:not([hidden]),.resolved:not([hidden])').length, count = s.querySelector('[data-sec-n]');
+      s.hidden = n === 0; if (count) count.textContent = '· ' + n;
     });
     var text = visible === cards.length ? 'Se ven las ' + visible + ' pendientes' : 'Se ven ' + visible + ' de ' + cards.length + ' pendientes';
     // Los resueltos sólo se nombran cuando alguno está a la vista.
@@ -164,7 +167,8 @@
     paint();
   }
 
-  // ----- Tarjetas plegables: plegada, una línea con lo que la identifica. Se recuerda por reporte.
+  // ----- Tarjetas y resueltos plegables: plegado, una línea con lo que lo identifica. Se recuerda por reporte.
+  var foldables = [].slice.call(document.querySelectorAll('.card, .resolved'));
   var foldKey = 'report-folded:' + document.title, folded = {};
   try { (JSON.parse(localStorage.getItem(foldKey)) || []).forEach(function (id) { folded[id] = true; }); } catch (_) { /* nada guardado */ }
   function foldCard(card, yes) {
@@ -178,9 +182,9 @@
   // Llegar a una tarjeta por su enlace la despliega.
   function reveal() {
     var target = location.hash ? document.getElementById(location.hash.slice(1)) : null;
-    if (target && target.classList.contains('card') && target.classList.contains('folded')) { foldCard(target, false); saveFolded(); }
+    if (target && target.classList.contains('folded') && foldables.indexOf(target) >= 0) { foldCard(target, false); saveFolded(); }
   }
-  cards.forEach(function (card) {
+  foldables.forEach(function (card) {
     if (folded[card.id]) foldCard(card, true);
     card.querySelector('.top').addEventListener('click', function (ev) {
       if (ev.target.closest('a')) return;
@@ -188,8 +192,8 @@
     });
   });
   if (nav) {
-    document.getElementById('fold-all').addEventListener('click', function () { cards.forEach(function (c) { foldCard(c, true); }); saveFolded(); });
-    document.getElementById('unfold-all').addEventListener('click', function () { cards.forEach(function (c) { foldCard(c, false); }); saveFolded(); });
+    document.getElementById('fold-all').addEventListener('click', function () { foldables.forEach(function (c) { foldCard(c, true); }); saveFolded(); });
+    document.getElementById('unfold-all').addEventListener('click', function () { foldables.forEach(function (c) { foldCard(c, false); }); saveFolded(); });
     window.addEventListener('hashchange', reveal);
     reveal();
   }
@@ -203,17 +207,21 @@
   }
   function countAnswers() {
     var n = forms.filter(function (f) { return saved[f.dataset.id]; }).length, total = forms.length;
-    document.querySelectorAll('[data-answered]').forEach(function (s) { s.textContent = total ? 'Contestadas ' + n + ' de ' + total : 'Sin preguntas'; });
-    var bar = document.getElementById('bar'); if (bar) bar.style.width = (total ? 100 * n / total : 0) + '%';
+    // Se avisa de lo que falta, no de lo que ya está: con todo contestado no se dice nada.
+    var left = total - n;
+    document.querySelectorAll('[data-answered]').forEach(function (s) { s.textContent = !left ? '' : left === 1 ? 'Falta 1 por contestar' : 'Faltan ' + left + ' por contestar'; });
+    document.querySelectorAll('[data-missing-box]').forEach(function (b) { b.hidden = !left; });
     setCount('unanswered', total - n); setCount('answered', n);
     setCount('review', document.querySelectorAll('.card.needs-review').length);
-    var go = document.getElementById('go-unanswered'); if (go) go.hidden = n === total;
     // Lo de hoy que falta por contestar: en la barra y en el inicio.
     var missing = pointIds.filter(function (id) { return !saved[id]; });
     document.querySelectorAll('[data-unanswered]').forEach(function (s) { s.textContent = missing.length; });
     document.querySelectorAll('.menu .badge').forEach(function (s) { s.hidden = !missing.length; });
     document.querySelectorAll('[data-question]').forEach(function (li) { li.hidden = missing.indexOf(li.dataset.question) < 0; });
     document.querySelectorAll('[data-all-answered]').forEach(function (p) { p.hidden = missing.length > 0; });
+    // Sin nada que contestar, el inicio no manda a contestar: lleva a lo que está en marcha.
+    document.querySelectorAll('[data-go-answer]').forEach(function (a) { a.hidden = !missing.length; });
+    document.querySelectorAll('[data-go-running]').forEach(function (a) { a.hidden = missing.length > 0; });
   }
   // Contestada: la pregunta se recoge. Sólo en las tarjetas; en «Tratando» se queda entera.
   function collapse(form, yes) {
@@ -269,24 +277,62 @@
       if (!m && !text) { say(form, 'Marca una opción o escribe algo antes de guardar.', 'bad'); return; }
       say(form, 'Guardando…', '');
       request('POST', API, { id: id, option: m ? Number(m.value) : null, text: text }).then(function (d) {
-        saved[id] = d.answer; fill(form); countAnswers(); paint();
+        saved[id] = d.answer; answeredHere[id] = true; fill(form); hideAnswered(); countAnswers(); paint();
       }).catch(function (err) { say(form, err.message || 'No se ha podido guardar.', 'bad'); });
     });
     form.querySelector('.remove').addEventListener('click', function () {
       request('DELETE', API + '?id=' + encodeURIComponent(id)).then(function () {
-        delete saved[id]; fill(form); say(form, 'Respuesta quitada.', ''); countAnswers(); paint();
+        delete saved[id]; fill(form); hideAnswered(); say(form, 'Respuesta quitada.', ''); countAnswers(); paint();
       }).catch(function (err) { say(form, err.message || 'No se ha podido quitar.', 'bad'); });
     });
   });
+  // En «Tratando › Para decidir» sólo sale lo que espera respuesta (o vuelve por revisar). Lo que se
+  // contesta aquí mismo se queda a la vista hasta recargar: no desaparece al guardar. Un punto de hoy ya
+  // contestado pasa a «Decidido», arriba, hasta que la sesión lo recoja; la pregunta de una tarjeta se
+  // queda en su tarjeta.
+  var answeredHere = {};
+  function hideAnswered() {
+    var boxes = [].slice.call(document.querySelectorAll('section[data-part="decide"] .point')), waiting = [];
+    boxes.forEach(function (box) {
+      var lost = box.querySelector('.q-lost');
+      var settled = box.classList.contains('is-answered') && !box.classList.contains('needs-review') && !(lost && !lost.hidden);
+      box.hidden = settled && !answeredHere[box.id];
+      if (settled && !box.hasAttribute('data-from-item')) waiting.push(box);
+    });
+    var none = document.querySelector('[data-nothing-to-decide]');
+    if (none) none.hidden = boxes.some(function (box) { return !box.hidden; });
+    var list = document.querySelector('[data-answered-waiting]'); if (!list) return;
+    list.textContent = '';
+    waiting.forEach(function (box) {
+      var a = saved[box.id], li = document.createElement('li'), tag = document.createElement('span'), title = document.createElement('span');
+      var told = document.createElement('span'), change = document.createElement('a'), d = new Date(a.date);
+      tag.className = 'waiting-tag'; tag.textContent = 'Contestado, a la espera de que lo coja la sesión';
+      title.className = 'waiting-title'; title.textContent = box.querySelector('h4').textContent;
+      told.className = 'you-said';
+      told.textContent = 'Dijiste' + (isNaN(d) ? '' : ', el ' + pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + ' a las ' + d.getHours() + ':' + pad(d.getMinutes()))
+        + ': ' + [a.option_text, a.text ? '«' + a.text + '»' : ''].filter(Boolean).join(' · ');
+      change.className = 'change'; change.href = '#' + box.id; change.textContent = 'Cambiar la respuesta';
+      // Vuelve a «Para decidir» con su formulario, y ahí se queda hasta recargar.
+      change.addEventListener('click', function () { answeredHere[box.id] = true; hideAnswered(); });
+      li.dataset.waiting = box.id;
+      li.appendChild(tag); li.appendChild(title); li.appendChild(told); li.appendChild(change); list.appendChild(li);
+    });
+    list.hidden = !waiting.length;
+    document.querySelectorAll('[data-nothing-decided]').forEach(function (p) { p.hidden = waiting.length > 0; });
+    document.querySelectorAll('[data-decided-count]').forEach(function (s) { s.textContent = Number(s.dataset.lines) + waiting.length; });
+  }
   // Lo guardado en otra pestaña se trae sin pisar lo que se está escribiendo aquí.
   function load(keepTouched) {
     var touched = keepTouched ? forms.filter(changed) : [];
     return request('GET', API).then(function (d) {
       saved = d.answers || {};
       forms.forEach(function (f) { if (touched.indexOf(f) < 0) fill(f); });
-      countAnswers(); paint();
+      hideAnswered(); countAnswers(); paint();
+      // Al entrar sin decir a qué parte y sin nada que contestar, se abre «En marcha».
+      if (!opened) { opened = true; if (tabs.length && !location.hash && !document.querySelector('section[data-part="decide"] .point:not([hidden])')) showPart('in-progress'); }
     });
   }
+  var opened = false;
   countAnswers();
   load(false).catch(function () {
     // Abierta sin su servidor: se ve todo, pero no se puede guardar.
@@ -356,8 +402,8 @@
   // ----- «Tratando» en pestañas: una parte cada vez. La dirección dice cuál (now.html#in-progress), así
   // que el botón de atrás funciona; un enlace a un punto abre la pestaña que lo contiene y baja hasta él.
   var tabs = [].slice.call(document.querySelectorAll('.tabs [data-tab]'));
-  function showPart() {
-    var hash = location.hash.slice(1), part = 'decide', target = null;
+  function showPart(fallback) {
+    var hash = location.hash.slice(1), part = fallback || 'decide', target = null;
     if (tabs.some(function (a) { return a.dataset.tab === hash; })) part = hash;
     else if (hash && (target = document.getElementById(hash)) && target.closest('section[data-part]')) part = target.closest('section[data-part]').dataset.part;
     else target = null;
@@ -367,7 +413,7 @@
     });
     if (target) target.scrollIntoView({ block: 'start' });
   }
-  if (tabs.length) { window.addEventListener('hashchange', showPart); showPart(); }
+  if (tabs.length) { window.addEventListener('hashchange', function () { showPart(); }); showPart(); }
 
   function look() {
     if (document.hidden) return;

@@ -122,13 +122,13 @@ try {
   ok('items: the card with a capture shows it', await evaluate(`!!document.querySelector('#fac-01.has-shot .shot.today img') && document.querySelector('#fac-01 .shot.today img').naturalWidth > 0`));
   ok('items: the check against the code is on the card', await evaluate(`document.querySelector('#fac-01 dl').textContent.includes('Verificado en el código') && document.querySelector('#fac-01 .files').textContent.includes('Invoices.vue')`));
   ok('items: an unchecked item says so', await evaluate(`document.querySelector('#lab-01 dd.unverified') !== null`));
-  ok('items: before the answer, 0 of 1', await evaluate(`document.querySelector('.progress [data-answered]').textContent`) === 'Contestadas 0 de 1');
+  ok('items: before the answer, 0 of 1', await evaluate(`document.querySelector('.progress [data-answered]').textContent`) === 'Falta 1 por contestar');
 
   await evaluate(`(() => { const f = document.querySelector('#fis-01 form.q'); f.querySelector('input[value="2"]').click(); f.querySelector('textarea').value = 'de momento'; f.requestSubmit(); })()`);
   await until(() => evaluate(`document.querySelector('#fis-01').classList.contains('is-answered')`), 'the answer to be saved');
   const saved = JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8')).answers['fis-01'];
   ok('items: the answer is written to answers.json', saved && saved.option === 2 && saved.option_text === 'No: se queda como está' && saved.text === 'de momento');
-  ok('items: the answered question collapses and counts', await evaluate(`document.querySelector('#fis-01 form.q').classList.contains('collapsed') && document.querySelector('.progress [data-answered]').textContent === 'Contestadas 1 de 1'`));
+  ok('items: the answered question collapses and counts', await evaluate(`document.querySelector('#fis-01 form.q').classList.contains('collapsed') && document.querySelector('.progress').hidden`));
 
   // Vistas y filtros.
   const shown = () => evaluate(`[...document.querySelectorAll('.card:not([hidden])')].map((c) => c.id).join()`);
@@ -160,6 +160,13 @@ try {
   await until(() => evaluate(`!document.querySelector('#fis-01').classList.contains('is-answered')`), 'the answer to be removed');
   ok('items: removing the answer empties answers.json', !JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8')).answers['fis-01']);
 
+  // Las secciones: cada una con su cabecera en banda y cuántas hay a la vista; con un grupo elegido, sin su subtítulo.
+  ok('items: each section has its band, with how many are in sight', await evaluate(`[...document.querySelectorAll('main > section.sec:not([hidden])')].every((sec) => { const head = sec.querySelector('.sec-head'); return getComputedStyle(head).position === 'sticky' && sec.querySelector('[data-sec-n]').textContent === '· ' + sec.querySelectorAll('.card:not([hidden]),.resolved:not([hidden])').length && head.offsetWidth > 1200; })`));
+  ok('items: the number of a group in the filter counts what the filter shows', await evaluate(`[...document.querySelector('select[data-filter="group"]').options].slice(1).every((o) => o.textContent === o.value + ' (' + (document.querySelectorAll('.card[data-group="' + o.value + '"], .resolved:not(.partly)[data-group="' + o.value + '"]').length) + ')')`));
+  await evaluate(`(() => { const s = document.querySelector('select[data-filter="group"]'); s.value = s.options[1].value; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  ok('items: with one group chosen, its subtitle is not repeated', await evaluate(`[...document.querySelectorAll('.group:not([hidden]) h3')].every((h) => h.hidden) && document.querySelectorAll('.group:not([hidden])').length > 0`));
+  await evaluate(`document.querySelector('#clear').click()`);
+  ok('items: without the filter the group subtitles are back', await evaluate(`[...document.querySelectorAll('.group:not([hidden]) h3')].every((h) => !h.hidden)`));
   // Plegar: la tarjeta se queda en una línea, se recuerda al recargar y un enlace a ella la despliega.
   await evaluate(`document.querySelector('#cfg-01 .top').click()`);
   ok('items: a folded card is one line', await evaluate(`(() => { const c = document.querySelector('#cfg-01'); return c.classList.contains('folded') && c.querySelector('.body').offsetHeight === 0 && c.offsetHeight < 50 && c.offsetWidth > 1200; })()`));
@@ -171,8 +178,16 @@ try {
   ok('items: a link to a folded card unfolds it', true);
   await evaluate(`document.querySelector('#fold-all').click()`);
   ok('items: fold all, every card one line (with a capture or a question too)', await evaluate(`[...document.querySelectorAll('.card')].every((c) => c.classList.contains('folded') && c.offsetHeight < 50)`));
+  ok('items: fold all folds the resolved ones too, one line each', await evaluate(`[...document.querySelectorAll('.resolved')].every((c) => c.classList.contains('folded') && c.offsetHeight < 50)`));
   await evaluate(`document.querySelector('#unfold-all').click()`);
-  ok('items: unfold all', await evaluate(`document.querySelectorAll('.card.folded').length`) === 0);
+  ok('items: unfold all', await evaluate(`document.querySelectorAll('.folded').length`) === 0);
+  // Un resuelto también se pliega: una línea con su estado, su título y su id; un enlace a él lo despliega.
+  const fullHeight = await evaluate(`document.querySelector('#r_fac-02').offsetHeight`);
+  await evaluate(`document.querySelector('#r_fac-02 .top').click()`);
+  ok('items: a folded resolved box is one line and keeps what identifies it', await evaluate(`(() => { const c = document.querySelector('#r_fac-02'); return c.classList.contains('folded') && c.offsetHeight < 50 && c.querySelector('.before-after').offsetHeight === 0 && ['.res-state', 'h4', '.grp', '.id'].every((s) => c.querySelector(s).offsetHeight > 0); })()`) && fullHeight > 150);
+  await evaluate(`location.hash = '#r_fac-02'`);
+  await until(() => evaluate(`!document.querySelector('#r_fac-02').classList.contains('folded')`), 'a link to a folded resolved box to unfold it');
+  ok('items: a link to a folded resolved box unfolds it', await evaluate(`document.querySelector('#r_fac-02').offsetHeight`) === fullHeight);
   ok('items: a card without a capture uses the whole width', await evaluate(`document.querySelector('#cfg-01').offsetWidth > 1200 && document.querySelector('#cfg-01 dl').offsetWidth > 1000`));
 
   await evaluate(`document.querySelector('#fac-01 .zoom').click()`);
@@ -189,8 +204,19 @@ try {
   await evaluate(`(() => { const f = document.querySelector('#fis-01 form.q'); f.querySelector('input[value="1"]').click(); f.requestSubmit(); })()`);
   await until(() => evaluate(`document.querySelector('#fis-01').classList.contains('is-answered')`), 'the card\'s question to be answered from Tratando');
   ok('now: the question of a card is answered here', JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8')).answers['fis-01'].option === 1 && await evaluate(`document.querySelector('.menu .badge').textContent`) === '1');
+  ok('now: answered here, it stays in sight until the page is loaded again', await evaluate(`!document.querySelector('#fis-01').hidden`));
+  await go(`${url}now.html`);
+  await until(() => evaluate(`document.querySelector('#fis-01').hidden`), 'the answered question of a card to leave Tratando');
+  ok('now: an answered question of a card is not listed, and the tab counts what waits', await evaluate(`!document.querySelector('#t-sufijo').hidden && document.querySelector('[data-tab="decide"] span').textContent === document.querySelector('.menu .badge').textContent`));
+  // Un punto de hoy ya contestado sale de «Para decidir» y espera en «Decidido», con lo que se dijo.
+  ok('now: an answered point of today leaves «Para decidir» too', await evaluate(`document.querySelector('#t-subir').hidden`));
+  ok('now: and waits in «Decidido», on top, with what was said', await evaluate(`(() => { const li = document.querySelector('[data-answered-waiting] li'); return !li.closest('ul').hidden && li.dataset.waiting === 't-subir' && li.querySelector('.waiting-tag').textContent === 'Contestado, a la espera de que lo coja la sesión' && /^Dijiste, el \\d\\d\\/\\d\\d a las \\d+:\\d\\d: /.test(li.querySelector('.you-said').textContent) && document.querySelector('[data-tab="decided"] span').textContent === String(Number(document.querySelector('[data-tab="decided"] span').dataset.lines) + 1); })()`));
+  await evaluate(`location.hash = '#decided'`);
+  await evaluate(`document.querySelector('[data-answered-waiting] .change').click()`);
+  await until(() => evaluate(`!document.querySelector('#t-subir').hidden && !document.querySelector('section[data-part="decide"]').hidden`), '«Cambiar la respuesta» to bring the point back');
+  ok('now: «Cambiar la respuesta» brings the point back to «Para decidir» with its form', await evaluate(`!!document.querySelector('#t-subir form.q input:checked')`));
   await go(`${url}items.html`);
-  ok('items: and its card shows it answered', await evaluate(`document.querySelector('#fis-01').classList.contains('is-answered') && document.querySelector('.progress [data-answered]').textContent === 'Contestadas 1 de 1'`));
+  ok('items: and its card shows it answered', await evaluate(`document.querySelector('#fis-01').classList.contains('is-answered') && document.querySelector('.progress').hidden`));
   await evaluate(`(() => { const f = document.querySelector('#fis-01 form.q'); f.querySelector('.edit').click(); f.querySelector('.remove').click(); })()`);
   await until(() => evaluate(`!document.querySelector('#fis-01').classList.contains('is-answered')`), 'the answer to be removed again');
   await go(`${url}now.html`);
@@ -212,6 +238,22 @@ try {
   await until(() => evaluate(`document.querySelector('#t-subir-2').classList.contains('is-answered')`), 'the new question to be answered');
   ok('now: answering the new question takes the marks away', await evaluate(`[...document.querySelectorAll('#t-subir-2 .new-mark')].every((n) => n.hidden)`));
 
+  // Con todo contestado: Tratando abre «En marcha» y el inicio lleva a lo que está en marcha.
+  const pendingIds = await evaluate(`document.querySelector('.menu').dataset.questions.split(' ').filter(Boolean)`);
+  // (sin la aclaración posterior del ejemplo, que haría volver un punto «por revisar»)
+  for (const p of today.points) delete p.clarification;
+  writeFileSync(todayFile, JSON.stringify(today, null, 2));
+  for (const id of pendingIds) await evaluate(`fetch('api/answers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: ${JSON.stringify(id)}, text: 'vale' }) }).then((r) => r.ok)`);
+  await go(`${url}now.html`);
+  await until(() => evaluate(`!document.querySelector('section[data-part="in-progress"]').hidden`), 'Tratando to open on «En marcha» when nothing waits');
+  ok('now: with nothing to answer, Tratando opens on «En marcha»', await evaluate(`document.querySelector('[data-tab="in-progress"]').getAttribute('aria-current') === 'true' && document.querySelector('[data-tab="decide"] span').textContent === '0'`));
+  await evaluate(`location.hash = '#decide'`);
+  await until(() => evaluate(`!document.querySelector('section[data-part="decide"]').hidden`), 'the «Para decidir» tab');
+  ok('now: «Para decidir» says there is nothing to decide', await evaluate(`!document.querySelector('[data-nothing-to-decide]').hidden && !document.querySelector('section[data-part="decide"] .point:not([hidden])')`));
+  await go(`${url}index.html`);
+  ok('index: with nothing to answer, the link goes to what is in progress', await evaluate(`document.querySelector('[data-go-answer]').hidden && !document.querySelector('[data-go-running]').hidden && !document.querySelector('[data-all-answered]').hidden`));
+  for (const id of pendingIds) await evaluate(`fetch('api/answers?id=' + encodeURIComponent(${JSON.stringify(id)}), { method: 'DELETE' }).then((r) => r.ok)`);
+
   // Marcar una pantalla antes de capturarla: recuadro y texto, y se quita.
   await go(`${url}index.html`);
   await evaluate(readFileSync(join(ROOT, 'scripts', 'report-assets', 'mark.js'), 'utf8'));
@@ -219,6 +261,8 @@ try {
   ok('mark: a box and a text per mark, and what was not found comes back', lost.join() === '#no-such' && await evaluate(`document.querySelectorAll('[data-tandem-mark]').length`) === 4);
   ok('mark: solid for what exists, dashed for what is missing', await evaluate(`(() => { const m = [...document.querySelectorAll('[data-tandem-mark]')]; return m[0].style.borderStyle === 'solid' && m[2].style.borderStyle === 'dashed' && m[1].textContent === 'Cambia: el título'; })()`));
   ok('mark: the text stays on screen', await evaluate(`[...document.querySelectorAll('[data-tandem-mark]')].every((m) => { const r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })`));
+  await evaluate(`tandemMark([{ sel: '.panel', text: 'Ahora: dentro', inside: true }])`);
+  ok('mark: with inside, the text goes inside the box, top right', await evaluate(`(() => { const [box, label] = [...document.querySelectorAll('[data-tandem-mark]')].map((m) => m.getBoundingClientRect()); return label.top >= box.top && label.bottom <= box.bottom && label.right <= box.right && label.left > box.left + box.width / 2; })()`));
   await evaluate(`tandemMark([])`);
   ok('mark: an empty list removes them', await evaluate(`document.querySelectorAll('[data-tandem-mark]').length`) === 0);
 

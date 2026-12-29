@@ -40,8 +40,19 @@ const TODAY_SHOT_EXTS = ['png', 'jpg', 'jpeg', 'webp'];
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStrList = (v) => Array.isArray(v) && v.every(isStr);
-// Un párrafo de la fuente: texto (la petición) o { text, reply: true } (lo que contestó el equipo).
-const isQuoteLine = (v) => isStr(v) || (isObj(v) && isStr(v.text) && (v.reply === undefined || typeof v.reply === 'boolean'));
+// Un trozo de la fuente, en su orden: texto (la petición), { text, reply: true } (lo que contestó el
+// equipo) o { image } (una captura que venía ahí, entre los párrafos).
+const isQuoteLine = (v) => isStr(v) || (isObj(v) && (
+  (isStr(v.text) && v.image === undefined && (v.reply === undefined || typeof v.reply === 'boolean'))
+  || (isStr(v.image) && v.text === undefined && v.reply === undefined)));
+
+// Las capturas que traía la tarea en la fuente: las que van entre los párrafos y las de capture.source
+// (una o varias).
+export function sourcesOf(item) {
+  const own = item.capture?.source;
+  const inQuote = (Array.isArray(item.task?.quote) ? item.task.quote : []).filter((q) => isObj(q) && isStr(q.image)).map((q) => q.image);
+  return [...inQuote, ...(own === undefined ? [] : Array.isArray(own) ? own : [own])];
+}
 
 export function reportsRoot() {
   return join(dataDir(), 'reports');
@@ -146,7 +157,9 @@ function checkItem(item, i, report, dir, seen, issues) {
     if (item.task.ref !== undefined && !isStr(item.task.ref)) issues.err(where, 'task.ref must be text');
     if (item.task.n !== undefined && !isStr(item.task.n) && !Number.isInteger(item.task.n)) issues.err(where, 'task.n must be a number or text');
     if (item.task.quote !== undefined && !(Array.isArray(item.task.quote) && item.task.quote.every(isQuoteLine))) {
-      issues.err(where, 'task.quote: a list of paragraphs as written in the source; a reply to the request is { "text": "...", "reply": true }');
+      issues.err(where, 'task.quote: a list of paragraphs as written in the source; a reply to the request is { "text": "...", "reply": true }, a capture in its place { "image": "captures/..." }');
+    } else if (item.task.quote !== undefined) {
+      item.task.quote.forEach((line, n) => { if (isObj(line) && line.image !== undefined) checkImage(dir, line.image, `${where}.task.quote[${n}].image`, issues); });
     }
   }
 
@@ -158,7 +171,9 @@ function checkItem(item, i, report, dir, seen, issues) {
       for (const k of ['screen', 'route', 'steps', 'mark']) {
         if (item.capture[k] !== undefined && !isStr(item.capture[k])) issues.err(where, `capture.${k} must be text`);
       }
-      if (item.capture.source !== undefined) checkImage(dir, item.capture.source, `${where}.capture.source`, issues);
+      // Una captura de la fuente o varias.
+      if (Array.isArray(item.capture.source)) item.capture.source.forEach((rel, n) => checkImage(dir, rel, `${where}.capture.source[${n}]`, issues));
+      else if (item.capture.source !== undefined) checkImage(dir, item.capture.source, `${where}.capture.source`, issues);
     }
   }
 
@@ -206,7 +221,12 @@ function checkItem(item, i, report, dir, seen, issues) {
 
 function validateReport(report, dir, issues) {
   if (!isObj(report)) { issues.err('report.json', 'must be an object'); return; }
-  unknownKeys(report, ['title', 'intro', 'source', 'project', 'groups', 'items'], 'report.json', issues);
+  // De un reporte a otro sólo cambian los grupos. Los tipos, los estados y las vistas son los mismos
+  // en todos: intentar definirlos en los datos es un error, no una clave que se ignora.
+  for (const k of ['kinds', 'statuses', 'views', 'filters', 'tags']) {
+    if (report[k] !== undefined) issues.err('report.json', `"${k}" cannot be set by a report: kinds, statuses and views are the same in every report; only "groups" is the report's own`);
+  }
+  unknownKeys(report, ['title', 'intro', 'source', 'project', 'groups', 'items', 'kinds', 'statuses', 'views', 'filters', 'tags'], 'report.json', issues);
   if (report.project !== undefined && !projectsOf(report).length) {
     issues.err('report.json', 'project: the absolute path of the project the report is about (or a list of them)');
   }
@@ -290,7 +310,8 @@ function validateToday(today, report, dir, issues, answers) {
             if (!isObj(round) || !isStr(round.answer) || !isStr(round.reply)) { issues.err(tw, 'needs answer (the id of the question that was answered) and reply'); return; }
             unknownKeys(round, ['answer', 'reply', 'date'], tw, issues);
             if (round.answer === p.id) issues.err(tw, 'the question asked again needs a new id: with the same one it would show as answered');
-            else if (!isObj(answers[round.answer])) issues.err(tw, `there is no saved answer for "${round.answer}"`);
+            // Sin la respuesta guardada (se quitó): la vuelta se pinta sin la cita. No para el reporte.
+            else if (!isObj(answers[round.answer])) issues.warn(tw, `there is no saved answer for "${round.answer}": shown without what was said`);
             if (round.date !== undefined && (!isStr(round.date) || !LOCAL_ISO_RE.test(round.date))) issues.err(tw, 'date must be local time as YYYY-MM-DDTHH:MM');
           });
         }
@@ -304,7 +325,7 @@ function validateToday(today, report, dir, issues, answers) {
   checkLines(today.in_progress, 'today.in_progress', issues, ['n', 'text', 'short']);
   checkLines(today.decided, 'today.decided', issues, ['n', 'text', 'answer']);
   (Array.isArray(today.decided) ? today.decided : []).forEach((line, i) => {
-    if (isObj(line) && line.answer !== undefined && !isObj(answers[line.answer])) issues.err(`today.decided[${i}]`, `there is no saved answer for "${line.answer}"`);
+    if (isObj(line) && line.answer !== undefined && !isObj(answers[line.answer])) issues.warn(`today.decided[${i}]`, `there is no saved answer for "${line.answer}": shown without what was said`);
   });
   checkLines(today.parked, 'today.parked', issues, ['n', 'text']);
   if (today.done !== undefined && (!isObj(today.done) || !isStr(today.done.title))) issues.err('today.done', 'needs a title');
@@ -379,7 +400,7 @@ export function readQuestions(dir) {
 export function coverage(loaded) {
   const items = loaded.report.items;
   const pending = items.filter(isPending);
-  const noShot = pending.filter((it) => !todayShot(loaded.dir, it.id) && !it.capture?.source).map((it) => it.id);
+  const noShot = pending.filter((it) => !todayShot(loaded.dir, it.id) && !sourcesOf(it).length).map((it) => it.id);
   return {
     items: items.length,
     pending: pending.length,

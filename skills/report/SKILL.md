@@ -27,7 +27,8 @@ tidying it up, and name the message in `task.ref`. They recognise their own word
    it as `{ "text": "…", "reply": true }` and the page labels it "Respuesta del equipo". If it says the
    thing is done, read the code: when it is, the item does not go in; when it is not quite, it is `claimed`.
 2. **The related capture** — the screen the task is about. If the source brought a screenshot next to
-   the request, that is the item's `capture.source`. Then take the screen as it is today with tandem's
+   the request, that is the item's `capture.source` (a list when there are several). When it sat
+   between two paragraphs, keep it there: `{ "image": "captures/…" }` in its place in `task.quote`. Then take the screen as it is today with tandem's
    browser and file it as `captures/<id>.png`. Say where it is (`capture.screen`, `capture.route`) and
    how to get there (`capture.steps`).
 3. **The check against the code, when you can read it** — open the code that draws that screen and
@@ -51,6 +52,9 @@ tidying it up, and name the message in `task.ref`. They recognise their own word
 `tandem-report check <report>` enforces them and prints, item by item, what is wrong:
 
 - The report has a `title`, its `groups` and at least one item.
+- **Only the groups are the report's own**: take them from the sections of the source itself. The kinds,
+  the statuses and the views of "Pendientes" are the same in every report: do not invent or rename them
+  per report (`check` rejects `kinds`, `statuses`, `views`, `filters` or `tags` in the data).
 - Every item has an `id` (lowercase, digits, hyphens: `fac-01`), a `group` from the list, a `title`, a
   `kind`, and its task: `task.asks` and `task.change`.
 - `missing`, `partial` and `claimed` name the files that were read.
@@ -105,7 +109,8 @@ with `browser_evaluate`:
 ```
 
 `sel` is a selector of what is marked (the first one visible); `missing: true` draws the dashed box
-in the gap below it. It returns the selectors it did not find. It is only visual and goes away on
+in the gap below it; `inside: true` puts the text inside the box, top right, for when outside it
+would cover the next title or a field's help. It returns the selectors it did not find. It is only visual and goes away on
 reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
 
 ## The four pages
@@ -114,7 +119,11 @@ reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
 - **Plan de hoy** (`plan.html`) and **Tratando** (`now.html`): from the optional `today.json` — what
   blocks the work, the plan's steps, the points to decide now (each one a question), what is in
   progress, decided or parked. The questions that go inside an item show there too, under "Para
-  decidir", and count on the index and on the bar: the person answers in either place. Tratando shows
+  decidir", and count on the index and on the bar: the person answers in either place. "Para decidir"
+  only lists what waits for an answer: once answered, a point of `today.json` moves to "Decidido" as
+  "Contestado, a la espera de que lo coja la sesión" (with what was said and a way to change it), and
+  an item's question stays on its card. So read the answers and move each point to `decided` yourself:
+  until then the person sees it as not picked up. Tratando shows
   one part at a time, in tabs with their counts; link to
   one with `now.html#decide`, `#in-progress`, `#decided`, `#parked` or `#done`, or to a point with
   `now.html#<id>`.
@@ -195,7 +204,8 @@ question would show as already answered):
 Each round names the question they answered (`answer`; what they said is read from the saved answers,
 it is not copied) and what you reply. The page shows their answer and, under it, your reply marked
 "Nuevo"; earlier rounds are folded. The point is tagged "Te he contestado" until they answer the new
-question. In `decided`, `"answer": "<id>"` adds what they said and when.
+question. In `decided`, `"answer": "<id>"` adds what they said and when. If a quoted answer is
+removed later, the page shows the round without it and `check` warns.
 
 A step's `status` is `done`, `doing` or `todo` (default). Point ids and item ids share one space.
 A point's `item` is the id of the item the question comes from: under the question the page shows what

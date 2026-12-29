@@ -164,6 +164,8 @@ export async function main(argv, out = (line) => process.stdout.write(`${line}\n
 }
 
 if (isMain(import.meta.url)) {
+  // Con la salida cortada (`| head`) no hay a quién escribir: se acaba sin ruido.
+  process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0); else throw e; });
   main(process.argv.slice(2)).then((code) => { if (code !== null) process.exitCode = code; }, (e) => {
     process.stderr.write(`tandem-report: ${e.message}\n`);
     if (e instanceof UsageError) process.stderr.write(`\n${USAGE}\n`);
