@@ -22,6 +22,9 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.95em}
 
 header.page-head{padding:28px 0 8px}
 h1{font-size:1.6rem;margin:0 0 6px;text-wrap:balance}
+/* El título de la página y, a la derecha, el paso siguiente. */
+.with-next{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 24px}
+.next{font-weight:600;font-size:.95rem;white-space:nowrap}
 h2{font-size:1.25rem;margin:32px 0 2px;padding-top:8px}
 h3{font-size:1rem;margin:22px 0 10px;color:var(--brand)}
 h3 .n{color:var(--muted);font-weight:400;font-size:.85rem}
@@ -53,7 +56,7 @@ table.summary{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.
 .progress strong{font-size:1.05rem;color:var(--decide-fg);font-variant-numeric:tabular-nums;white-space:nowrap}
 .progress button{font:inherit;font-size:.88rem;font-weight:600;padding:5px 12px;border-radius:6px;border:1px solid var(--button);background:var(--paper);color:var(--button);cursor:pointer}
 
-/* «Pendientes» son dos pantallas: el resumen y la lista. Cada una llena la ventana, y el guion no deja
+/* «Resumen» son dos pantallas: el resumen y la lista. Cada una llena la ventana, y el guion no deja
    que el desplazamiento se quede entre las dos. */
 .screen{min-height:calc(100vh - var(--menu-h));scroll-margin-top:var(--menu-h)}
 #overview{display:flow-root;padding-bottom:20px}
@@ -79,7 +82,7 @@ table.summary{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.
 #count{font-size:.85rem;color:var(--muted);margin:0}
 .live-notice{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:20;font:inherit;font-size:.9rem;font-weight:600;padding:10px 18px;border-radius:8px;border:1px solid var(--partial-fg);background:var(--partial-bg);color:var(--partial-fg);cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)}
 
-/* Cada sección de «Pendientes» lleva su cabecera: una banda de borde a borde con el título, cuántas hay y qué son,
+/* Cada sección de «Resumen» lleva su cabecera: una banda de borde a borde con el título, cuántas hay y qué son,
    pegada a sus tarjetas y fija bajo la barra mientras se baja por la sección. El aire, encima.
    Dentro, el grupo es un rótulo pequeño; debajo, las tarjetas. */
 /* La banda sólo sale en «Todo»; en las demás pestañas el título es la pestaña. */
@@ -126,8 +129,15 @@ main>section.sec{scroll-margin-top:calc(var(--nav-h,110px) + 8px)}
 .k-claimed{background:var(--claimed-bg);color:var(--claimed-fg)}.k-decide{background:var(--decide-bg);color:var(--decide-fg)}
 .k-unchecked,.status{background:var(--neutral-bg);color:var(--neutral-fg)}
 .status-other{background:var(--claimed-bg);color:var(--claimed-fg)}.status-deferred{background:var(--partial-bg);color:var(--partial-fg)}
-.res-state,.answered{background:var(--ok-bg);color:var(--ok-fg)}
-.partly .res-state,.res-state.partly{background:var(--partial-bg);color:var(--partial-fg)}
+.answered{background:var(--ok-bg);color:var(--ok-fg)}
+/* Dicho sin gritar: con borde, sin relleno ni negrita. Igual que los recuentos. */
+.res-state{border:1px solid currentColor;padding:1px 8px;font-weight:400;color:var(--ok-fg)}
+.partly .res-state,.res-state.partly{color:var(--partial-fg)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.tally{border:1px solid var(--line);border-radius:999px;padding:2px 11px;font-size:.88rem;background:var(--paper);color:var(--ink);text-decoration:none;font-variant-numeric:tabular-nums}
+.tally:hover{border-color:currentColor}
+.tally:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tally.c-resolved{color:var(--ok-fg)}.tally.c-open{color:var(--decide-fg)}
 .review{background:#fff1c2;color:#7a5d00}
 .grp{font-weight:600;color:var(--ink)}
 .id{margin-left:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
@@ -267,15 +277,15 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 .waiting-session li{border-left:4px solid var(--ok-fg)}
 .waiting-tag{background:var(--ok-bg);color:var(--ok-fg);border-radius:999px;font-size:.75rem;font-weight:600;padding:2px 8px;margin-right:8px;white-space:nowrap}
 .waiting-title{font-weight:600}
+.asks{white-space:nowrap;font-size:.86rem;font-weight:600}
 .waiting-session .change{display:inline-block;margin-top:4px;font-size:.86rem;font-weight:600}
 .see{margin:8px 0 0;font-size:.88rem}.see a{color:var(--button);font-weight:600}
 .n-src{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
 .plain-list{margin:0 0 6px;padding:0;list-style:none;display:grid;gap:6px}
-[data-agents] b{font-weight:600;margin-right:6px}
 .plain-list.agents li{border-left:4px solid var(--decide-fg)}
 .plain-list.agents b{display:block;font-family:inherit;color:var(--ink);font-weight:700;margin:0}
 .plain-list.agents span{color:var(--muted);font-size:.86rem;font-variant-numeric:tabular-nums}
-/* Pestañas: las partes de «Tareas» y los estados de «Pendientes». */
+/* Pestañas: las partes de «Tareas» y los estados de «Resumen». */
 section[data-part]{scroll-margin-top:calc(var(--menu-h) + 12px)}
 .tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line);margin:10px 0 16px}
 .tabs :is(a,button){font-family:inherit;line-height:inherit;border:0;background:none;cursor:pointer;padding:8px 14px;font-weight:600;font-size:.95rem;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px;border-radius:6px 6px 0 0}
@@ -284,7 +294,10 @@ section[data-part]{scroll-margin-top:calc(var(--menu-h) + 12px)}
 .tabs :is(a,button):focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 .tabs small{margin-left:6px;font-size:.78rem;font-weight:400}
 .tabs span{display:inline-block;min-width:1.5em;text-align:center;margin-left:4px;padding:0 6px;border-radius:999px;background:var(--brand-bg);color:var(--ink);font-size:.78rem;font-variant-numeric:tabular-nums}
-.panel [data-agents]{margin-bottom:0}
+.panel [data-agents-box]{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.panel [data-agents-box] h3{margin:0}
+.p-running:has([data-agents-box]:not([hidden]))>.go{margin-top:0}
+.panel .rest{color:var(--muted)}
 /* Notas a un agente desde «En marcha»: el botón, la caja para escribir y cada nota con su estado. */
 .plain-list.agents li.ended{border-left-color:var(--muted)}
 .say,.say-box button,.unsend,.dismiss{font:inherit;font-size:.8rem;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--muted);padding:2px 10px;cursor:pointer}

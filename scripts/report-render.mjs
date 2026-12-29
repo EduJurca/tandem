@@ -1,4 +1,4 @@
-// report-render.mjs — las cuatro páginas del reporte (Inicio, Plan de hoy, Tareas, Pendientes) a
+// report-render.mjs — las cinco páginas del reporte (Inicio, Plan de hoy, Tareas, Resumen, Agentes) a
 // partir del modelo ya validado. Cada página lleva dentro sus estilos y su guion: se abre sola.
 // Todo el texto que viene de los datos pasa por esc().
 
@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'no
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chmodSync } from 'node:fs';
-import { KINDS, STATUSES, STATUS_CHIP, STEP_STATES, isPending, sourcesOf, stateOf, todayShot } from './report-model.mjs';
+import { KINDS, STATUSES, STATUS_CHIP, STEP_STATES, isPending, projectsOf, sourcesOf, stateOf, todayShot } from './report-model.mjs';
 
 const ASSETS = join(dirname(fileURLToPath(import.meta.url)), 'report-assets');
 const CSS = readFileSync(join(ASSETS, 'report.css'), 'utf8');
@@ -18,7 +18,8 @@ export const SECTIONS = [
   ['index', 'index.html', 'Inicio'],
   ['plan', 'plan.html', 'Plan de hoy'],
   ['now', 'now.html', 'Tareas'],
-  ['items', 'items.html', 'Pendientes'],
+  ['items', 'items.html', 'Resumen'],
+  ['agents', 'agents.html', 'Agentes'],
 ];
 
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#x27;' };
@@ -188,16 +189,15 @@ function summaryTable(report) {
     + `<tfoot><tr><th scope="row">Total</th>${foot}<td class="tot">${link('all', '', report.items.length, 'Ver todo')}</td></tr></tfoot></table></div>`;
 }
 
-// «De las 12: 3 resueltas y 5 abiertas; ...»: la misma frase en Inicio y en el resumen de «Pendientes».
-function countsSentence(report) {
+// Cuántos puntos hay en cada estado, en etiquetas que llevan a su pestaña: en Inicio y en el Resumen.
+function countChips(report) {
   const by = countBy(report.items, stateOf);
-  const n = (k) => by.get(k) || 0;
-  return `De ${report.items.length === 1 ? 'la' : 'las'} ${report.items.length}: <b>${n('resolved')} resuelta${n('resolved') === 1 ? '' : 's'}</b> y `
-    + `<b>${n('open')} abierta${n('open') === 1 ? '' : 's'}</b> (lo que queda por hacer); ${n('closed')} cerrada${n('closed') === 1 ? '' : 's'} o a la espera de respuesta, `
-    + `${n('deferred')} aplazada${n('deferred') === 1 ? '' : 's'} y ${n('other')} que lleva otra persona.`;
+  const words = { resolved: ['resuelta', 'resueltas'], open: ['abierta', 'abiertas'], closed: ['cerrada o a la espera', 'cerradas o a la espera'],
+    deferred: ['aplazada', 'aplazadas'], other: ['la lleva otro', 'las lleva otro'] };
+  return `<p class="chips">${Object.entries(words).filter(([k]) => by.get(k)).map(([k, [one, many]]) => `<a class="tally c-${k}" href="items.html?view=${k}">${by.get(k)} ${by.get(k) === 1 ? one : many}</a>`).join('')}</p>`;
 }
 
-// Una pestaña de «Pendientes», con cuántas tiene. Las que están a cero no salen; las que dependen de las
+// Una pestaña del «Resumen», con cuántas tiene. Las que están a cero no salen; las que dependen de las
 // respuestas las pone al día el guion de la página.
 function viewTab(key, label, n, { attr = '', also = 0 } = {}) {
   return `<button type="button" data-view="${key}"${n + also === 0 ? ' hidden' : ''}>${esc(label)} <span${attr}>${n}</span>${also ? `<small>+${also} en parte</small>` : ''}</button>`;
@@ -216,7 +216,7 @@ function groupSection(title, items, dir, note = '') {
   return `<section class="group"><h3 class="grp-head">${esc(title)}${note ? `<span class="in-tab">: ${esc(note)}</span>` : ''} <span class="n" data-n></span></h3><div class="grid">${items.map((it) => card(it, dir)).join('\n')}</div></section>`;
 }
 
-// La cabecera de una sección de «Pendientes»: una banda con el título, cuántas hay a la vista (lo pone
+// La cabecera de una sección del «Resumen»: una banda con el título, cuántas hay a la vista (lo pone
 // la página) y qué son. Va pegada a sus tarjetas y se queda fija mientras se baja por ellas.
 const sectionHead = (title, text) => `<header class="sec-head"><h2>${esc(title)} <span class="n" data-sec-n></span></h2><p>${esc(text)}</p></header>`;
 
@@ -272,8 +272,8 @@ ${sourceLine(report.source)}
 </header>
 ${report.intro ? `<p class="lead">${esc(report.intro)}</p>` : ''}
 ${summaryTable(report)}
-<p>${countsSentence(report)}</p>
-<button type="button" class="more" id="go-list">Ver los pendientes ↓</button>
+${countChips(report)}
+<button type="button" class="more" id="go-list">Ver el detalle ↓</button>
 </div></section>
 <div class="screen" id="list">
 <nav class="filters" aria-label="Pestañas y filtros"><div class="wrap">
@@ -316,7 +316,9 @@ function homePage({ report, today }) {
   const questions = today.points.map((p) => `<li data-question="${esc(p.id)}"><a href="now.html#${esc(p.id)}">${esc(p.title)}</a>${p.thread?.length ? REPLIED : ''}</li>`).join('')
     + itemQuestions(report).map((it) => `<li data-question="${esc(it.id)}"><a href="now.html#${esc(it.id)}">${esc(it.title)}</a></li>`).join('');
   const stepList = steps.map((s) => `<li>${esc(s.title)}${stepState(s)}</li>`).join('');
-  const doing = today.in_progress.map((a) => `<li>${hasN(a.n) ? `nº ${esc(a.n)}: ` : ''}${esc(a.short || a.text)}</li>`).join('');
+  // Las tareas en marcha, cinco como mucho: es un vistazo.
+  const doing = today.in_progress.slice(0, 5).map((a) => `<li>${hasN(a.n) ? `nº ${esc(a.n)}: ` : ''}${esc(a.short || a.text)}</li>`).join('');
+  const rest = today.in_progress.length - 5;
   return `<main class="wrap">
 <header class="page-head"><h1>Inicio</h1><p class="lead">Cómo va el día, de un vistazo.</p></header>
 ${blocker(today)}
@@ -325,21 +327,25 @@ ${blocker(today)}
 <ul data-question-list${waiting ? '' : ' hidden'}>${questions}</ul><p data-all-answered${waiting ? ' hidden' : ''}>Todo contestado.</p><a class="go" href="now.html#decide" data-go-answer${waiting ? '' : ' hidden'}>Contestar en Tareas →</a><a class="go" href="now.html#in-progress" data-go-running${waiting ? ' hidden' : ''}>Ver lo que está en marcha →</a></section>
 <section class="panel p-plan"><h2>${esc(today.plan.title)}: ${done} de ${steps.length} pasos hechos</h2>
 ${stepList ? `<ul>${stepList}</ul>` : '<p>Sin plan por ahora.</p>'}<a class="go" href="plan.html">Ver el plan →</a></section>
-<section class="panel p-running"><h2>En marcha</h2><ul data-agents hidden></ul>${doing ? `<ul>${doing}</ul>` : '<p data-nothing-running>Nada ahora mismo.</p>'}
-<a class="go" href="now.html#in-progress">Ver cómo va cada uno →</a></section>
-<section class="panel p-counts"><h2>Pendientes</h2>
-<p>${countsSentence(report)}</p>
-<a class="go" href="items.html">Ver los pendientes →</a></section>
+<section class="panel p-running"><h2>En marcha</h2>${doing ? `<ul>${doing}</ul>${rest > 0 ? `<p class="rest">y ${rest} más</p>` : ''}` : '<p>Nada ahora mismo.</p>'}
+<a class="go" href="now.html#in-progress">Ver las tareas en marcha →</a>
+<div data-agents-box hidden><h3>Agentes</h3><ul data-agents></ul><a class="go" href="agents.html">Ver los agentes →</a></div></section>
+<section class="panel p-counts"><h2>Resumen</h2>
+${countChips(report)}
+<a class="go" href="items.html">Ver el resumen →</a></section>
 </div>
 </main>`;
 }
+
+// El título de una página y, a su derecha, el paso siguiente.
+const withNext = (title, href, next) => `<div class="with-next"><h1>${esc(title)}</h1><a class="next" href="${href}">${esc(next)} →</a></div>`;
 
 function planPage({ today }) {
   const steps = today.plan.steps.map((s) => `<li class="${s.status}"><p class="step">${esc(s.title)}${stepState(s)}</p>`
     + (s.text ? `<p>${esc(s.text)}</p>` : '')
     + (s.detail ? `<ul>${s.detail.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : '') + '</li>').join('');
   return `<main class="wrap">
-<header class="page-head"><h1>${esc(today.plan.title)}</h1></header>
+<header class="page-head">${withNext(today.plan.title, 'now.html', 'Ver las tareas')}</header>
 ${blocker(today)}
 ${steps ? `<section class="plan"><ol>${steps}</ol></section>` : '<p class="empty-state">Sin plan por ahora.</p>'}
 </main>`;
@@ -357,7 +363,7 @@ function pointItem(item, dir) {
       + '<button type="button" class="zoom" aria-label="Ampliar la captura">'
       + `<img loading="lazy" alt="Captura de la pantalla antes del cambio" src="${esc(rel)}?v=${Math.floor(d.getTime() / 1000)}"></button></figure>`;
   }
-  return `${quote(item, dir, true)}${figure}<p class="see"><a href="items.html#${esc(item.id)}">Ver su tarjeta en Pendientes →</a></p>`;
+  return `${quote(item, dir, true)}${figure}<p class="see"><a href="items.html#${esc(item.id)}">Verlo en el Resumen →</a></p>`;
 }
 
 // Una respuesta tal cual: la opción marcada y, entre comillas, lo que escribió.
@@ -417,6 +423,26 @@ const lines = (list) => (list.length
   ? `<ul class="plain-list">${list.map((a) => `<li>${hasN(a.n) ? `<b>nº ${esc(a.n)}</b>` : ''}${esc(a.text)}</li>`).join('')}</ul>`
   : '<p class="empty-state">Nada.</p>');
 
+// Los comentarios cuyo destinatario ya no está en la página: los contestados y los que no llegaron a
+// pasarse. Cada página, los suyos: `line`, los de una tarea; `agent`, los de un agente.
+function notesBoxes(kind) {
+  const [gone, late] = kind === 'agent' ? ['a quien ya ha terminado', 'quien los iba a recibir terminó antes']
+    : ['sobre tareas que ya no están en marcha', 'la tarea dejó de estar en marcha antes'];
+  return `<div class="notes-review" data-answered-notes hidden><h3>Tus comentarios</h3><p class="sub">Lo que escribiste ${gone}, con su contestación. Se queda aquí hasta que lo quites. Lo último, arriba.</p><ul class="plain-list agents"></ul></div>
+<div class="notes-review" data-review="${kind}" hidden><h3>Para la revisión</h3><p class="sub">Comentarios que no llegaron a pasarse: ${late}.</p><ul class="plain-list agents"></ul></div>`;
+}
+
+// Los agentes que están trabajando en el proyecto del reporte. Los pinta la página, en vivo.
+function agentsPage({ report }) {
+  return `<main class="wrap">
+<header class="page-head"><h1>Agentes</h1>
+<p class="lead">Los agentes que están trabajando ahora en el proyecto. Salen y se quitan solos. Con «Añadir Comentario» les dejas una aclaración o un detalle: se la pasa la sesión que los lanzó.</p></header>
+<ul class="plain-list agents" data-agents="boxes" hidden></ul>
+<p class="empty-state" data-no-agents>${projectsOf(report).length ? 'Ninguno trabajando ahora mismo.' : 'Este reporte no dice de qué proyecto es, así que no se sabe qué agentes trabajan en él.'}</p>
+${notesBoxes('agent')}
+</main>`;
+}
+
 function nowPage({ dir, report, today, answers }) {
   const resolved = report.items.filter((it) => it.resolved);
   const items = new Map(report.items.map((it) => [it.id, it]));
@@ -432,15 +458,17 @@ function nowPage({ dir, report, today, answers }) {
     ? `<ul class="plain-list">${[...today.decided].reverse().map((a) => `<li>${hasN(a.n) ? `<b>nº ${esc(a.n)}</b>` : ''}${esc(a.text)}`
       + (a.answer && answers[a.answer] ? `<span class="you-said">Dijiste, el ${shortWhen(answers[a.answer].date)}: ${esc(said(answers[a.answer]))}</span>` : '') + '</li>').join('')}</ul>`
     : '<p class="empty-state" data-nothing-decided>Nada.</p>';
-  // Lo escrito a mano en «En marcha»: cada línea se reconoce por su texto, para dejarle notas.
+  // Lo que está en marcha: cada línea se reconoce por su texto, para dejarle comentarios. Con `item`, un
+  // enlace a lo que se pide (a su caja, si ya está resuelto del todo).
+  const asks = (id) => { const it = items.get(id); return `<a class="asks" href="items.html#${isPending(it) ? '' : 'r_'}${esc(id)}">Ver qué piden</a>`; };
   const running = today.in_progress.length
-    ? `<ul class="plain-list">${today.in_progress.map((a) => `<li data-line="${esc(a.text)}"${hasN(a.n) ? ` data-n="${esc(a.n)}"` : ''}>${hasN(a.n) ? `<b>nº ${esc(a.n)}</b>` : ''}${esc(a.text)}</li>`).join('')}</ul>`
+    ? `<ul class="plain-list">${today.in_progress.map((a) => `<li data-line="${esc(a.text)}"${hasN(a.n) ? ` data-n="${esc(a.n)}"` : ''}>${hasN(a.n) ? `<b>nº ${esc(a.n)}</b>` : ''}${esc(a.text)}${a.item ? ` ${asks(a.item)}` : ''}</li>`).join('')}</ul>`
     : '<p class="empty-state" data-nothing-running>Nada ahora mismo.</p>';
   // El número de «Para decidir» es el de la barra: lo que espera respuesta (lo pone al día la página).
   const counts = { decide: today.points.length + itemQuestions(report).length, 'in-progress': today.in_progress.length, decided: today.decided.length, parked: today.parked.length, done: resolved.length };
   return `<main class="wrap">
 <header class="page-head">
-<h1>Tareas</h1>
+${withNext('Tareas', 'items.html', 'Ver el resumen')}
 <p class="lead">Lo que está abierto ahora mismo, con lo que se propone en cada punto. Se contesta aquí: marca una opción y «Guardar» (la primera es la recomendada). La página se pone al día sola. <strong data-answered></strong></p>
 <p class="no-server" id="no-server" hidden>Las respuestas no se pueden guardar: la página se ha abierto sin su servidor.</p>
 </header>
@@ -451,14 +479,13 @@ ${blocker(today)}
 ${[...today.points.map((p) => point(p, dir, items, answers)), ...itemQuestions(report).map((it) => itemPoint(it, dir))].join('\n') || '<p class="empty-state">Nada por decidir ahora.</p>'}
 ${today.points.length || itemQuestions(report).length ? '<p class="empty-state" data-nothing-to-decide hidden>Nada por decidir ahora.</p>' : ''}
 </section>
-<section data-part="in-progress" hidden><p class="sub">Decidido y haciéndose ahora. Los agentes que están trabajando salen y se quitan solos. Con «Añadir Comentario» les dejas una aclaración o un detalle: se la pasa la sesión que los lanzó.</p>
-<ul class="plain-list agents" data-agents="boxes" hidden></ul>${running}
-<div class="notes-review" data-answered-notes hidden><h3>Tus comentarios</h3><p class="sub">Lo que escribiste a quien ya ha terminado, con su contestación. Se queda aquí hasta que lo quites. Lo último, arriba.</p><ul class="plain-list agents"></ul></div>
-<div class="notes-review" data-review hidden><h3>Para la revisión</h3><p class="sub">Notas que no llegaron a pasarse: quien las iba a recibir terminó antes.</p><ul class="plain-list agents"></ul></div></section>
+<section data-part="in-progress" hidden><p class="sub">Decidido y haciéndose ahora. Con «Añadir Comentario» dejas una aclaración o un detalle a quien la lleva.</p>
+${running}
+${notesBoxes('line')}</section>
 <section data-part="decided" hidden><p class="sub">Decidido, sin nada que hacer. Lo último, arriba.</p>
 <ul class="plain-list waiting-session" data-answered-waiting hidden></ul>${decided}</section>
 <section data-part="parked" hidden><p class="sub">No se toca hasta que se diga.</p>${lines(today.parked)}</section>
-<section data-part="done" hidden><p class="sub">${today.done.sub ? `${esc(today.done.sub)} ` : ''}Cada fila lleva a su caja de «Resueltos» en Pendientes, con la pantalla de antes y la de ahora.</p>${table}</section>
+<section data-part="done" hidden><p class="sub">${today.done.sub ? `${esc(today.done.sub)} ` : ''}Cada fila lleva a su caja de «Resueltos» en el Resumen, con la pantalla de antes y la de ahora.</p>${table}</section>
 </main>`;
 }
 
@@ -470,6 +497,7 @@ function menu(current, today, report) {
   const ids = [...today.points, ...itemQuestions(report)].map((p) => p.id);
   const links = SECTIONS.map(([key, file, label]) => `<a href="${file}"${key === current ? ' aria-current="page"' : ''}>${esc(label)}`
     + (key === 'now' ? `<span class="badge" data-unanswered title="Preguntas sin contestar"${ids.length ? '' : ' hidden'}>${ids.length}</span>` : '')
+    + (key === 'agents' ? '<span class="badge" data-agent-count title="Agentes trabajando" hidden>0</span>' : '')
     + '</a>').join('');
   return `<nav class="menu" aria-label="Apartados" data-questions="${esc(ids.join(' '))}"><div class="wrap"><a class="brand" href="index.html" title="Ir a Inicio">TANDEM REPORTES</a>${links}</div></nav>`;
 }
@@ -510,7 +538,8 @@ export function renderSite(loaded) {
     'index.html': shell('index', 'Inicio', homePage(loaded), loaded),
     'plan.html': shell('plan', loaded.today.plan.title, planPage(loaded), loaded),
     'now.html': shell('now', 'Tareas', nowPage(loaded), loaded),
-    'items.html': shell('items', 'Pendientes', itemsPage(loaded), loaded),
+    'items.html': shell('items', 'Resumen', itemsPage(loaded), loaded),
+    'agents.html': shell('agents', 'Agentes', agentsPage(loaded), loaded),
   };
 }
 

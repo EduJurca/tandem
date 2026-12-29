@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// report-e2e.mjs — el reporte de ejemplo en un Chrome de verdad: las cuatro páginas cargan sin errores,
+// report-e2e.mjs — el reporte de ejemplo en un Chrome de verdad: las cinco páginas cargan sin errores,
 // se contesta y se quita una respuesta, las pestañas y los filtros filtran, y la página se rehace sola al
 // cambiar los datos. Los agentes y los comentarios, en report-e2e-agents.mjs; un reporte largo, en
 // report-e2e-long.mjs.
@@ -13,7 +13,7 @@ const SHOTS = process.env.REPORT_E2E_SHOTS || '';
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 await testInBrowser('report e2e', async ({ ok, url, dir, report, reportFile, todayFile, call, evaluate, go, screenshot, problems, loads }) => {
-  for (const page of ['index', 'plan', 'now', 'items']) {
+  for (const page of ['index', 'plan', 'now', 'items', 'agents']) {
     problems.length = 0;
     await go(`${url}${page}.html`);
     ok(`${page}.html loads without errors${problems.length ? `: ${problems.join(' | ')}` : ''}`, problems.length === 0);
@@ -21,7 +21,8 @@ await testInBrowser('report e2e', async ({ ok, url, dir, report, reportFile, tod
     if (SHOTS) await screenshot(join(SHOTS, `${page}.png`));
   }
 
-  // Pendientes: tarjetas, captura de hoy, verificación y pregunta.
+  // Resumen: tarjetas, captura de hoy, verificación y pregunta.
+  await go(`${url}items.html`);
   const at = () => evaluate(`(() => { const top = Math.round(document.querySelector('#list').getBoundingClientRect().top - document.querySelector('.menu').offsetHeight); return top > 0 ? 'summary' : top === 0 ? 'list' : 'inside'; })()`);
   ok('items: it opens on the summary, with what is open ready below, and nothing in the address', await at() === 'summary' && await evaluate(`document.querySelector('[data-view][aria-current]').dataset.view + location.search`) === 'open' && await evaluate(`document.querySelector('.summary').getBoundingClientRect().bottom < innerHeight`));
   await go(`${url}items.html?view=all`);
@@ -235,7 +236,7 @@ await testInBrowser('report e2e', async ({ ok, url, dir, report, reportFile, tod
   await go(`${url}index.html`);
   ok('index at 1288: what waits on top across the width, the other three in one row, equally tall', await evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const a = r('.p-answers'), p = r('.p-plan'), g = r('.p-running'), c = r('.p-counts'), home = r('.home'); return Math.abs(a.width - home.width) < 1 && p.top === g.top && g.top === c.top && p.height === g.height && g.height === c.height && a.bottom < p.top && Math.abs(c.right - home.right) < 1; })()`));
   ok('index: on the top line the link shares the line of the title, at the right', await evaluate(`(() => { const box = document.querySelector('.p-answers'), b = box.getBoundingClientRect(), h = box.querySelector('h2').getBoundingClientRect(), a = [...box.querySelectorAll('a.go')].find((n) => !n.hidden).getBoundingClientRect(), mid = (a.top + a.bottom) / 2; return mid > h.top && mid < h.bottom && b.right - a.right < 24 && a.left > b.left + b.width / 2; })()`));
-  ok('index: the link of each panel sits at its bottom', await evaluate(`[...document.querySelectorAll('.p-plan .go, .p-running .go, .p-counts .go')].every((a) => Math.abs(a.getBoundingClientRect().bottom - document.querySelector('.p-plan .go').getBoundingClientRect().bottom) < 1)`));
+  ok('index: the link of each panel sits at its bottom', await evaluate(`[...document.querySelectorAll('.p-plan>.go, .p-running>.go, .p-counts>.go')].every((a) => Math.abs(a.getBoundingClientRect().bottom - document.querySelector('.p-plan .go').getBoundingClientRect().bottom) < 1)`));
   await size(900);
   ok('index at 900: the plan on the left, the other two stacked on its right', await evaluate(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const p = r('.p-plan'), g = r('.p-running'), c = r('.p-counts'); return g.left > p.right && c.left === g.left && c.top > g.bottom && Math.abs(c.bottom - p.bottom) < 1; })()`));
   await size(400);
@@ -243,7 +244,7 @@ await testInBrowser('report e2e', async ({ ok, url, dir, report, reportFile, tod
   for (const width of [1288, 760, 400]) {
     await size(width);
     const wide = [];
-    for (const name of ['index.html', 'plan.html', 'now.html', 'items.html', 'items.html?view=all']) {
+    for (const name of ['index.html', 'plan.html', 'now.html', 'items.html', 'items.html?view=all', 'agents.html']) {
       await go(`${url}${name}`);
       if (await evaluate(`document.documentElement.scrollWidth > innerWidth`)) wide.push(name);
     }
@@ -275,7 +276,7 @@ await testInBrowser('report e2e', async ({ ok, url, dir, report, reportFile, tod
   await go(`${url}index.html`);
   await evaluate(`document.querySelector('.panel a[href="now.html#in-progress"]').click()`);
   await until(async () => (await evaluate(`document.documentElement.dataset.page`)) === 'now' && await visibleParts() === 'in-progress', 'the index link to land on its tab');
-  ok('index: "Ver cómo va cada uno" lands on the "En marcha" tab', true);
+  ok('index: "Ver las tareas en marcha" lands on the "En marcha" tab', true);
 
   // Al día sola: cambia el dato, la página se rehace y recarga.
   await go(`${url}items.html`);

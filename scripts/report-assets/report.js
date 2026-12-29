@@ -1,5 +1,5 @@
 // report.js — lo que hacen las páginas del reporte en el navegador. Va incrustado en cada una.
-// Un solo guion para las cuatro: cada parte mira si su trozo de página existe.
+// Un solo guion para todas: cada parte mira si su trozo de página existe.
 (function () {
   'use strict';
   var page = document.documentElement.dataset.page;
@@ -29,7 +29,7 @@
   function checked(form) { return form.querySelector('input[type=radio]:checked'); }
   function boxOf(form) { return form.closest('.card,.point'); }
 
-  // ----- Pestañas y filtros (sólo en «Pendientes»). Una pestaña por estado, como las columnas de la
+  // ----- Pestañas y filtros (sólo en «Resumen»). Una pestaña por estado, como las columnas de la
   // tabla del resumen, más lo que falta por contestar; el grupo, el tipo y el buscador la afinan. La
   // pestaña y el grupo van en la dirección (items.html?view=closed&group=…): se pueden enlazar y
   // aguantan la recarga.
@@ -182,7 +182,7 @@
     if (name === 'text' && !value) search.value = '';
     paint(); writeUrl();
   }
-  // «Pendientes» son dos pantallas, el resumen y la lista debajo.
+  // «Resumen» son dos pantallas, el resumen y la lista debajo.
   var list = document.getElementById('list'), overview = document.getElementById('overview');
   function slide(top, smooth) {
     var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -237,12 +237,12 @@
     });
     settleBetween();
     document.getElementById('go-list').addEventListener('click', function () { toList(true); });
-    // Un número de la tabla pone su pestaña y su grupo y baja a la lista. Con Ctrl, Cmd o el botón de en
+    // Un número del resumen pone su pestaña y su grupo y baja a la lista. Con Ctrl, Cmd o el botón de en
     // medio sigue siendo un enlace.
-    document.querySelector('.summary').addEventListener('click', function (ev) {
-      var cell = ev.target.closest('a.cell'); if (!cell || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    overview.addEventListener('click', function (ev) {
+      var a = ev.target.closest('a.cell,a.tally'); if (!a || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
       ev.preventDefault();
-      var to = new URL(cell.href).searchParams;
+      var to = new URL(a.href).searchParams;
       dropFilters(); state.group = to.get('group') || ''; setView(to.get('view')); toList(true);
     });
     // Un enlace a una caja que no está a la vista abre su pestaña antes de saltar.
@@ -321,7 +321,7 @@
     // Lo de hoy que falta por contestar: en la barra y en el inicio.
     var missing = pointIds.filter(function (id) { return !saved[id]; });
     document.querySelectorAll('[data-unanswered]').forEach(function (s) { s.textContent = missing.length; });
-    document.querySelectorAll('.menu .badge').forEach(function (s) { s.hidden = !missing.length; });
+    document.querySelectorAll('.menu [data-unanswered]').forEach(function (s) { s.hidden = !missing.length; });
     document.querySelectorAll('[data-question]').forEach(function (li) { li.hidden = missing.indexOf(li.dataset.question) < 0; });
     document.querySelectorAll('[data-all-answered]').forEach(function (p) { p.hidden = missing.length > 0; });
     document.querySelectorAll('[data-question-list]').forEach(function (ul) { ul.hidden = !missing.length; });
@@ -472,17 +472,18 @@
     p.hidden = !message;
     p.textContent = message ? 'Los datos del reporte tienen un error y la página no se ha rehecho: ' + message : '';
   }
-  // Los agentes que están trabajando, en cada lista [data-agents]: qué hace cada uno y cuánto lleva.
-  // En «Tareas» cada uno va en su caja, con cuándo empezó y su última señal.
+  // Los agentes que están trabajando, en cada lista [data-agents]: qué hace cada uno y cuánto lleva. En su
+  // página cada uno va en su caja, con cuándo empezó y su última señal.
   function ago(iso) {
     var seconds = Math.max(0, Math.floor((Date.now() - new Date(iso)) / 1000));
     return seconds < 60 ? seconds + ' s' : Math.floor(seconds / 60) + ' min';
   }
-  // ----- Notas a un agente (o sobre una línea escrita a mano), desde «Tareas › En marcha». La página
+  // ----- Comentarios a un agente (en «Agentes») o sobre una tarea en marcha (en «Tareas»). La página
   // sólo las guarda: se las pasa la sesión que lanzó al agente, que marca cada una. Lo que se está
   // escribiendo se recuerda: ni un refresco ni que el agente acabe en ese momento lo borran.
   var NOTES = 'api/messages', notes = [], working = [], targets = {}, waitingReview = 0;
   var reviewBox = document.querySelector('[data-review]');
+  function kindOf(m) { return m.agent ? 'agent' : 'line'; }
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
   function draft(key, value) {
     var k = 'report-note:' + document.title + ':' + key;
@@ -543,7 +544,8 @@
       var list = targets[key].list; list.textContent = '';
       notes.forEach(function (m) { if (keyOf(m) === key) { shown[m.id] = true; list.appendChild(noteLine(m)); } });
     });
-    var orphans = notes.filter(function (m) { return !shown[m.id]; });
+    // Cada página, los suyos: los de un agente en «Agentes» y los de una tarea en «Tareas».
+    var orphans = notes.filter(function (m) { return !shown[m.id] && kindOf(m) === reviewBox.dataset.review; });
     var left = orphans.filter(function (m) { return m.status === 'sent'; });
     listNotes(reviewBox, left);
     // Lo último, arriba. No suma en la pestaña: ya no hay nada en marcha.
@@ -587,10 +589,13 @@
     });
     loadNotes();
   }
-  // El número de la pestaña «En marcha»: lo escrito a mano, los agentes en vivo y las notas por revisar.
+  // El número de la pestaña «En marcha»: las tareas y los comentarios por revisar. Los agentes, en la barra.
   function countRunning() {
-    document.querySelectorAll('[data-nothing-running]').forEach(function (p) { p.hidden = working.length + waitingReview > 0; });
-    document.querySelectorAll('[data-running-count]').forEach(function (s) { s.textContent = Number(s.dataset.lines) + working.length + waitingReview; });
+    document.querySelectorAll('[data-nothing-running]').forEach(function (p) { p.hidden = waitingReview > 0; });
+    document.querySelectorAll('[data-running-count]').forEach(function (s) { s.textContent = Number(s.dataset.lines) + waitingReview; });
+    document.querySelectorAll('[data-agent-count]').forEach(function (s) { s.textContent = working.length; s.hidden = !working.length; });
+    document.querySelectorAll('[data-agents-box]').forEach(function (box) { box.hidden = !working.length; });
+    document.querySelectorAll('[data-no-agents]').forEach(function (p) { p.hidden = working.length > 0 || !!document.querySelector('[data-agents] li'); });
   }
   function howLong(agent) {
     var minutes = Math.floor((Date.now() - new Date(agent.since)) / 60000);
@@ -603,10 +608,9 @@
         ul.textContent = '';
         list.forEach(function (agent) {
           var li = el('li'), running = howLong(agent);
-          li.appendChild(el('b', '', 'Agente:')); li.appendChild(document.createTextNode(agent.what + (running ? ' · ' + running : '')));
+          li.textContent = agent.what + (running ? ' · ' + running : '');
           ul.appendChild(li);
         });
-        ul.hidden = !list.length;
         return;
       }
       // En cajas: cada agente conserva la suya entre una vuelta y otra, para no borrar lo que se escribe.

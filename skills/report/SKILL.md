@@ -53,7 +53,7 @@ tidying it up, and name the message in `task.ref`. They recognise their own word
 
 - The report has a `title`, its `groups` and at least one item.
 - **Only the groups are the report's own**: take them from the sections of the source itself. The kinds,
-  the statuses and the views of "Pendientes" are the same in every report: do not invent or rename them
+  the statuses and the tabs of "Resumen" are the same in every report: do not invent or rename them
   per report (`check` rejects `kinds`, `statuses`, `views`, `filters` or `tags` in the data).
 - Every item has an `id` (lowercase, digits, hyphens: `fac-01`), a `group` from the list, a `title`, a
   `kind`, and its task: `task.asks` and `task.change`.
@@ -113,7 +113,7 @@ in the gap below it; `inside: true` puts the text inside the box, top right, for
 would cover the next title or a field's help. It returns the selectors it did not find. It is only visual and goes away on
 reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
 
-## The four pages
+## The five pages
 
 - **Inicio** (`index.html`): the day at a glance.
 - **Plan de hoy** (`plan.html`) and **Tareas** (`now.html`): from the optional `today.json` — what
@@ -126,20 +126,23 @@ reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
   until then the person sees it as not picked up. Tareas shows
   one part at a time, in tabs with their counts; link to
   one with `now.html#decide`, `#in-progress`, `#decided`, `#parked` or `#done`, or to a point with
-  `now.html#<id>`.
-- **Pendientes** (`items.html`): on top, the report's intro and a table of how many items each
+  `now.html#<id>`. In progress are the tasks, not the agents: give each line its `item` when it comes
+  from one, and it links to what was asked.
+- **Resumen** (`items.html`): on top, the report's intro and a table of how many items each
   group has in each status, whose numbers lead to them. Below, every item as a card, in tabs by status ("Abiertas", "Cerradas o a la
   espera", "Aplazadas", "Las lleva otro", "Resueltos", "Todo", and "Por contestar" while something
   waits), with filters by group and kind and a search box. Ten per section and the rest behind a
   button; with more than ten in all, they come folded. Link to a tab and a group with
   `items.html?view=closed&group=<group>` (`open`, `closed`, `deferred`, `other`, `resolved`, `all`), or
   to a card with `items.html#<id>`.
+- **Agentes** (`agents.html`): the agents working right now in the report's `project`, live, and the
+  comments left to them.
 
 ## Notes to the agents
 
-On "Tareas › En marcha" the person can write to a working agent ("Añadir Comentario"): a clarification or
-one more detail while it works — "when you review the colours, review the borders too". They can also
-leave a note on a line of `in_progress`. The page only stores them, in `messages.json`; **the session
+On "Agentes" the person can write to a working agent ("Añadir Comentario"): a clarification or one more
+detail while it works — "when you review the colours, review the borders too". On "Tareas › En marcha"
+they can leave a note on a line of `in_progress`. The page only stores them, in `messages.json`; **the session
 that launched the agent passes them on**:
 
 1. While agents work for a report, watch for notes: `tandem-report messages <report> --wait` in the
@@ -201,7 +204,7 @@ anything else that is waiting.
 
 Only `id`, `group`, `title`, `kind` and `task.asks` / `task.change` are required in an item.
 `project` is the folder the work is done in (the working directory of the Claude Code sessions; a list
-if there are several). With it, "En marcha" shows by itself the agents that are working there right
+if there are several). With it, "Agentes" shows by itself the agents that are working there right
 now — their short description and how long they have been at it — and drops them when they finish.
 `status` is `open` (default), `closed` (closed or waiting for a reply), `deferred` or `other`
 (someone else has it). A `clarification` dated after the person's answer brings the question back
@@ -217,7 +220,7 @@ as "to review".
     { "id": "t-sufijo", "n": 2, "group": "Facturación", "title": "…", "now": "How it is.", "proposal": "What you propose.",
       "question": { "text": "¿…?", "options": ["Sí", "No"] }, "item": "fac-02", "resolved": ["fac-02"] }
   ],
-  "in_progress": [{ "n": 2, "text": "…", "short": "for the index" }],
+  "in_progress": [{ "n": 2, "text": "…", "short": "for the index", "item": "fac-02" }],
   "decided": [{ "n": 3, "text": "…" }],
   "parked": [{ "n": 5, "text": "…" }],
   "done": { "title": "Hecho", "sub": "Where it is." }
