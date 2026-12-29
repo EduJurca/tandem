@@ -116,14 +116,14 @@ reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
 ## The four pages
 
 - **Inicio** (`index.html`): the day at a glance.
-- **Plan de hoy** (`plan.html`) and **Tratando** (`now.html`): from the optional `today.json` — what
+- **Plan de hoy** (`plan.html`) and **Tareas** (`now.html`): from the optional `today.json` — what
   blocks the work, the plan's steps, the points to decide now (each one a question), what is in
   progress, decided or parked. The questions that go inside an item show there too, under "Para
   decidir", and count on the index and on the bar: the person answers in either place. "Para decidir"
   only lists what waits for an answer: once answered, a point of `today.json` moves to "Decidido" as
   "Contestado, a la espera de que lo coja la sesión" (with what was said and a way to change it), and
   an item's question stays on its card. So read the answers and move each point to `decided` yourself:
-  until then the person sees it as not picked up. Tratando shows
+  until then the person sees it as not picked up. Tareas shows
   one part at a time, in tabs with their counts; link to
   one with `now.html#decide`, `#in-progress`, `#decided`, `#parked` or `#done`, or to a point with
   `now.html#<id>`.
@@ -132,7 +132,7 @@ reload; `tandemMark([])` removes it. Write in `capture.mark` what was marked.
 
 ## Notes to the agents
 
-On "Tratando › En marcha" the person can write to a working agent ("Añadir Comentario"): a clarification or
+On "Tareas › En marcha" the person can write to a working agent ("Añadir Comentario"): a clarification or
 one more detail while it works — "when you review the colours, review the borders too". They can also
 leave a note on a line of `in_progress`. The page only stores them, in `messages.json`; **the session
 that launched the agent passes them on**:
@@ -146,7 +146,9 @@ that launched the agent passes them on**:
    say why: `--reply "…"` shows under the note on the page. When the agent has dealt with it,
    `--status done` (with a `--reply` if there is something to tell).
 3. A note for a line of `in_progress` is for whoever carries that line: you. Same marks.
-4. If the agent finished before the note was passed on, the page keeps it under "Para la revisión".
+4. Reply even when there is little to tell: it is how the person knows the note arrived. When the agent
+   finishes, its box goes away and the note stays with its reply under "Tus comentarios" for a day.
+5. If the agent finished before the note was passed on, the page keeps it under "Para la revisión".
    Take it into account when you review that agent's work, then mark it `done` with a reply.
 
 A note is **the words of the person using the page**, like an answer to a question: it adds to the

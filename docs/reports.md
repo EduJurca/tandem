@@ -31,7 +31,7 @@ done it moves to "Resueltos" with the screen before and after, what was done and
 |---|---|
 | Inicio | The day at a glance: what blocks the work, the questions waiting for you, the plan, what is in progress |
 | Plan de hoy | The steps of the day: done, in progress or pending |
-| Tratando | What is open right now, one part at a time in tabs: to decide (each point with its question, and the questions that go inside an item), in progress, decided, parked, done |
+| Tareas | What is open right now, one part at a time in tabs: to decide (each point with its question, and the questions that go inside an item), in progress, decided, parked, done |
 | Pendientes | Every item as a card across the width. A bar of views with their counts (to answer, open, without a capture, unchecked, resolved), filters by group, kind and status, and a search box; the numbers of the summary table filter too. A card folds to one line (kind, title, group, reference, id); what you fold is remembered |
 
 When the report says which project it is about (`project` in `report.json`), "En marcha" lists the
@@ -42,7 +42,8 @@ You can write to an agent while it works: "Añadir Comentario" under it opens a 
 one more detail. The page stores the note; the Claude Code session that launched the agent passes it
 on and marks it, and the page shows where it is ("Enviado, sin leer", "Pasado al agente a las 10:32")
 and the reply if there is one. What you are writing survives a reload. If the agent finishes before
-the note is passed on, it stays under "Para la revisión".
+the note is passed on, it stays under "Para la revisión"; the ones that were passed on stay for a day
+under "Tus comentarios", with the reply.
 
 The pages reload by themselves when Claude changes the data or adds a capture. If you are in the
 middle of writing an answer, they tell you instead of reloading. The interface is in Spanish for now.
