@@ -66,6 +66,7 @@ process.stdout.write('[report model]\n');
   ok('"unchecked" cannot carry a check', has(errorsOf(minimal({ check: { files: ['a.vue'] } })), 'cannot carry a check'));
   ok('"decide" needs a question or a note', has(errorsOf(minimal({ kind: 'decide' })), 'needs a question'));
   ok('"decide" with a note is valid', errorsOf(minimal({ kind: 'decide', note: 'Decidido: no.' })).length === 0);
+  ok('a report cannot define its own kinds, statuses or views: only its groups', ['kinds', 'statuses', 'views', 'filters', 'tags'].every((k) => has(errorsOf({ ...example(), [k]: ['x'] }), `"${k}" cannot be set by a report`)));
   ok('an item cannot be named like a tab of the page', has(errorsOf(minimal({ id: 'done' })), 'name of a tab'));
   ok('an unknown kind names the valid ones', has(errorsOf(minimal({ kind: 'falta' })), 'missing, partial'));
 

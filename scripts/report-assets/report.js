@@ -91,9 +91,12 @@
     document.querySelectorAll('.group').forEach(function (g) {
       var n = g.querySelectorAll('.card:not([hidden])').length;
       g.hidden = n === 0; var s = g.querySelector('[data-n]'); if (s) s.textContent = '· ' + n;
+      // Con un grupo elegido, su subtítulo sobra: ya lo dice el filtro.
+      g.querySelector('h3').hidden = !!state.group;
     });
     document.querySelectorAll('main > section').forEach(function (s) {
-      s.hidden = s.querySelectorAll('.card:not([hidden]),.resolved:not([hidden])').length === 0;
+      var n = s.querySelectorAll('.card:not([hidden]),.resolved:not([hidden])').length, count = s.querySelector('[data-sec-n]');
+      s.hidden = n === 0; if (count) count.textContent = '· ' + n;
     });
     var text = visible === cards.length ? 'Se ven las ' + visible + ' pendientes' : 'Se ven ' + visible + ' de ' + cards.length + ' pendientes';
     // Los resueltos sólo se nombran cuando alguno está a la vista.
@@ -204,11 +207,12 @@
   }
   function countAnswers() {
     var n = forms.filter(function (f) { return saved[f.dataset.id]; }).length, total = forms.length;
-    document.querySelectorAll('[data-answered]').forEach(function (s) { s.textContent = total ? 'Contestadas ' + n + ' de ' + total : 'Sin preguntas'; });
-    var bar = document.getElementById('bar'); if (bar) bar.style.width = (total ? 100 * n / total : 0) + '%';
+    // Se avisa de lo que falta, no de lo que ya está: con todo contestado no se dice nada.
+    var left = total - n;
+    document.querySelectorAll('[data-answered]').forEach(function (s) { s.textContent = !left ? '' : left === 1 ? 'Falta 1 por contestar' : 'Faltan ' + left + ' por contestar'; });
+    document.querySelectorAll('[data-missing-box]').forEach(function (b) { b.hidden = !left; });
     setCount('unanswered', total - n); setCount('answered', n);
     setCount('review', document.querySelectorAll('.card.needs-review').length);
-    var go = document.getElementById('go-unanswered'); if (go) go.hidden = n === total;
     // Lo de hoy que falta por contestar: en la barra y en el inicio.
     var missing = pointIds.filter(function (id) { return !saved[id]; });
     document.querySelectorAll('[data-unanswered]').forEach(function (s) { s.textContent = missing.length; });

@@ -17,6 +17,10 @@ Every item follows the same pattern:
 3. **The check against the code**, when Claude could read it: which files it read and what it found.
    An item whose code was not read is labelled "Sin verificar"; it is never presented as checked.
 
+From one report to another only the **groups** change: they are the sections of the source itself.
+The kinds ("Falta", "A medias", "Se da por hecho", "Hay que decidir", "Sin verificar"), the statuses
+and the views of "Pendientes" are the same in every report, so a report reads like the previous one.
+
 When something cannot be done without a decision, the item carries a closed question (2 to 4 options,
 the recommended one first). You pick one, add a note if you want, and press "Guardar". When an item is
 done it moves to "Resueltos" with the screen before and after, what was done and how it was verified.
