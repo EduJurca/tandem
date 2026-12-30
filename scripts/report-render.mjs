@@ -8,6 +8,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chmodSync } from 'node:fs';
 import { KINDS, REVIEW_OPTIONS, STATUSES, STATUS_CHIP, STEP_STATES, isPending, reviewId, reviewMark, reviewQuestion, sourcesOf, stateOf, todayShot } from './report-model.mjs';
+import { isResearch } from './report-research.mjs';
+import { researchPages } from './report-research-page.mjs';
 
 const ASSETS = join(dirname(fileURLToPath(import.meta.url)), 'report-assets');
 const CSS = readFileSync(join(ASSETS, 'report.css'), 'utf8');
@@ -21,13 +23,16 @@ export const SECTIONS = [
   ['items', 'items.html', 'Resumen'],
 ];
 
+// Los de una investigación: usan dos de esos ficheros.
+const RESEARCH_SECTIONS = [['index', 'index.html', 'Inicio'], ['items', 'items.html', 'Bibliografía']];
+
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#x27;' };
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
 const pad = (n) => String(n).padStart(2, '0');
 const hasN = (n) => n !== undefined && n !== null && n !== '';
 
 // Captura ampliable; la fecha del fichero en la dirección para no ver una vieja de la caché.
-function shot(dir, rel, alt, { cls = '', caption = '' } = {}) {
+export function shot(dir, rel, alt, { cls = '', caption = '' } = {}) {
   let version = 0;
   try { version = Math.floor(statSync(join(dir, rel)).mtimeMs / 1000); } catch { /* validada antes: si se fue, sale rota */ }
   return `<figure class="shot${cls ? ` ${cls}` : ''}"><button type="button" class="zoom" aria-label="Ampliar la captura">`
@@ -509,8 +514,9 @@ export const NOW_PARTS = [['decide', 'Para decidir'], ['review', 'Por revisar'],
 
 // La barra de arriba, con el apartado actual marcado y cuántas preguntas de hoy faltan por contestar.
 function menu(current, today, report) {
-  const ids = [...today.points, ...itemQuestions(report)].map((p) => p.id);
-  const links = SECTIONS.map(([key, file, label]) => `<a href="${file}"${key === current ? ' aria-current="page"' : ''}>${esc(label)}`
+  const research = isResearch(report);
+  const ids = research ? [] : [...today.points, ...itemQuestions(report)].map((p) => p.id);
+  const links = (research ? RESEARCH_SECTIONS : SECTIONS).map(([key, file, label]) => `<a href="${file}"${key === current ? ' aria-current="page"' : ''}>${esc(label)}`
     + (key === 'now' ? `<span class="badge" data-unanswered title="Preguntas sin contestar"${ids.length ? '' : ' hidden'}>${ids.length}</span>` : '')
     + '</a>').join('');
   return `<nav class="menu" aria-label="Apartados" data-questions="${esc(ids.join(' '))}"><div class="wrap"><a class="brand" href="index.html" title="Ir a Inicio">TANDEM REPORTES</a>${links}</div></nav>`;
@@ -548,6 +554,10 @@ ${body}
 // { 'index.html': html, ... } de un reporte SIN errores (loadReport).
 export function renderSite(loaded) {
   if (loaded.errors.length) throw new Error('the report has errors: it is not rendered');
+  if (isResearch(loaded.report)) {
+    const { index, items } = researchPages(loaded);
+    return { 'index.html': shell('index', 'Inicio', index, loaded), 'items.html': shell('items', 'Bibliografía', items, loaded) };
+  }
   return {
     'index.html': shell('index', 'Inicio', homePage(loaded), loaded),
     'plan.html': shell('plan', loaded.today.plan.title, planPage(loaded), loaded),

@@ -558,6 +558,12 @@
   });
   viewer.addEventListener('click', function () { viewer.close(); });
 
+  // ----- Las fuentes de una investigación: cada número abre la suya. Se cierra también pulsando fuera.
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('.rs-cite'), d = b && document.getElementById('source-' + b.dataset.source);
+    if (d) { d.showModal(); d.scrollTop = 0; } else if (ev.target.classList.contains('rs-dialog')) ev.target.close();
+  });
+
   // ----- Al día sin recargar a mano: cada 2 s pregunta al servidor si la página o las respuestas
   // han cambiado. Si cambió la página, recarga en el mismo sitio; con algo escrito sin guardar, avisa.
   var scrollKey = 'report-scroll-' + page, seen = null, notice = null;

@@ -9,6 +9,7 @@ import { ensureDataDir } from './paths.mjs';
 import { ID_RE, IMAGE_RE, coverage, listReports, loadReport, readJson, readQuestions, reportsRoot, resolveDir, staleOf } from './report-model.mjs';
 import { readMessages, updateMessage } from './report-messages.mjs';
 import { checkReferences, printReferences, readReferences } from './report-refs.mjs';
+import { checkedReferences, isResearch } from './report-research.mjs';
 import { DEFAULT_PORT, build, createReportServer, readAnswers } from './report-server.mjs';
 
 const USAGE = `tandem-report <command> [report] [options]
@@ -73,6 +74,11 @@ function check(dir, out) {
   out(`report:${dir}`);
   printIssues(loaded, out);
   if (loaded.errors.length) return 1;
+  if (isResearch(loaded.report)) {
+    const { items, references } = loaded.report;
+    out(`ok: ${items.length} questions (${items.filter((it) => (it.conclusion || 'pending') === 'pending').length} pending) · ${references.length} references · ${checkedReferences(dir, loaded.report).size} checked with refs`);
+    return 0;
+  }
   const c = coverage(loaded);
   out(`ok: ${c.items} items (${c.pending} pending, ${c.resolved} resolved, ${c.resolvedPartly} of them in part)`);
   out(`pattern: ${c.withTodayShot}/${c.items} with today's capture · ${c.checked}/${c.items} checked against the code · ${c.questions} questions`);

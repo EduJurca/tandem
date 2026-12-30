@@ -212,6 +212,39 @@ of a workflow do not show there: put that work in `in_progress` by hand.
 (someone else has it). A `clarification` dated after the person's answer brings the question back
 as "to review".
 
+## A research report: `"type": "research"`
+
+Each item is a question. `tandem-report check` says what is missing; `today.json` is not used.
+
+```json
+{ "type": "research", "title": "¿Nos vale la herramienta A?", "groups": ["Rendimiento"],
+  "summary": { "asks": "…", "finding": "…", "unverified": "…", "proposal": "…", "your_turn": "…" },
+  "references": [
+    { "id": "fab-2026", "type": "webpage", "title": "Límites", "author": [{ "literal": "Fabricante A" }], "URL": "https://example.org/limites",
+      "issued": { "date-parts": [[2026, 3, 1]] }, "accessed": { "date-parts": [[2026, 12, 29]] },
+      "custom": { "proof": "quote", "read": "whole", "interested": true, "capture": "captures/fab-2026.png",
+        "quote": { "prefix": "Each sheet can hold ", "exact": "up to 8,000 rows", "suffix": " without", "where": "apartado «Limits»" } } },
+    { "id": "prueba-1", "type": "document", "title": "Abrir un fichero de 10.000 filas",
+      "custom": { "proof": "measure", "how": "Tres aperturas, con reloj.", "result": "41, 39 y 44 segundos." } } ],
+  "items": [
+    { "id": "p-01", "group": "Rendimiento", "title": "¿Aguanta con 10.000 filas?", "conclusion": "reserved", "known": "La publicidad.",
+      "finding": "Hasta 8.000, sí [@fab-2026]. Con 10.000 tarda unos 40 segundos [@prueba-1].",
+      "certainty": { "answers_it": true, "against_open": false, "read_and_holds": true, "only_interested_or_old": false, "independent_or_origin": true, "why": "…" },
+      "against": [{ "ref": "fab-2026", "says": "…", "explained": "…" }], "searched_against": "…", "unverified": ["…"] } ],
+  "proposals": { "id": "dec-1", "text": "¿Qué hacemos?", "change_mind": "…",
+    "options": [{ "title": "…", "gain": "…", "cost": "…", "risk": "…", "items": ["p-01"] }, { "title": "…", "gain": "…", "cost": "…", "risk": "…" }] } }
+```
+
+- `conclusion`: `pending` (the default), `answered`, `reserved`, `disputed` or `unanswered`. `read`: `whole`, `part` or
+  `abstract`. `finding` takes paragraphs and lists (`- `, `1. `). The first option is the recommended one.
+- **Certainty is five yes/no questions; the page works out the level.** Does it answer this question and not a similar
+  one (no: low)? Is something against it unexplained (yes: low)? Were the sources that hold it read whole, and do they
+  hold it (no: medium at most)? Is all there is from an interested party, or old (yes: medium at most)? Is there an
+  independent source, a repeatable measure or the origin itself (yes: high)?
+- **Look for where the sources contradict each other**, and for whether a figure comes from a draft or leaves out half
+  of the table. Run `tandem-report refs` when the answers are written.
+- A capture never goes alone: beside it goes the phrase (`quote`) or the datum (`result`).
+
 ## `today.json` (optional)
 
 ```json

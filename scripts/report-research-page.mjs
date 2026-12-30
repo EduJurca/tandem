@@ -1,0 +1,120 @@
+// report-research-page.mjs — las dos páginas de una investigación: Inicio (resumen, preguntas con su respuesta
+// y opciones) y Bibliografía. Cada cita es un número que abre su fuente: la frase y, si la hay, su captura.
+// Todo lo que viene de los datos pasa por esc(): las frases son texto de webs ajenas.
+
+import { esc, shot } from './report-render.mjs';
+import { CONCLUSIONS, READS, SUMMARY_KEYS, certaintyLevel, checkedReferences, citesOf } from './report-research.mjs';
+
+const CHIP = { pending: 'neutral', answered: 'ok', reserved: 'partial', disputed: 'missing', unanswered: 'neutral' };
+const RESULT = { found: ['ok', 'La frase está en la página'], not_found: ['missing', 'La frase no aparece en la página'], unknown: ['partial', 'No se pudo comprobar'] };
+const chip = (cls, text) => `<span class="rs-chip rs-${cls}">${esc(text)}</span>`;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// El número de cada fuente, por orden de aparición; detrás, las que nadie cita.
+function numbers(report) {
+  const order = new Set();
+  for (const item of report.items) { citesOf(item.finding).forEach((id) => order.add(id)); (item.against || []).forEach((a) => a.ref && order.add(a.ref)); }
+  report.references.forEach((r) => order.add(r.id));
+  return new Map([...order].map((id, i) => [id, i + 1]));
+}
+const cite = (n, id) => `<button type="button" class="rs-cite" data-source="${esc(id)}" aria-label="Ver la fuente ${n.get(id)}">${n.get(id)}</button>`;
+
+// Párrafos y listas («- », «1. »), con sus citas.
+function rich(text, n) {
+  const out = [];
+  let list = null;
+  const close = () => { if (list) out.push(`</${list}>`); list = null; };
+  for (const line of String(text ?? '').split('\n').map((l) => l.trim()).filter(Boolean)) {
+    const m = /^(?:(-)|\d+\.)\s+(.*)$/.exec(line);
+    const kind = m ? (m[1] ? 'ul' : 'ol') : null;
+    if (list !== kind) close();
+    if (kind && !list) { out.push(`<${kind}>`); list = kind; }
+    out.push(m ? `<li>${esc(m[2])}</li>` : `<p>${esc(line)}</p>`);
+  }
+  close();
+  // El punto o la coma de detrás van pegados al número: si no, se quedan solos al empezar la línea siguiente.
+  return out.join('').replace(/\s?\[@([^\]\s]+)\]([.,;:)]?)/g, (all, id, mark) => (n.has(id) ? ` <span class="rs-together">${cite(n, id)}${mark}</span>` : all));
+}
+
+const dateOf = (d) => { const p = d?.['date-parts']?.[0]; return Array.isArray(p) ? p.map((x) => String(x).padStart(2, '0')).reverse().join('/') : ''; };
+const authorsOf = (ref) => (ref.author || []).map((a) => a.literal || [a.given, a.family].filter(Boolean).join(' ')).filter(Boolean).join(', ');
+
+// Con la frase al final del enlace el navegador salta a ella y la marca, si la encuentra. De una larga, el principio y el final.
+function linkTo(ref) {
+  const phrase = (ref.custom.quote?.exact || '').split(/\[\s*(?:…|\.\.\.)\s*\]/)[0].trim();
+  if (!phrase) return ref.URL;
+  const words = phrase.split(/\s+/);
+  const part = (list) => encodeURIComponent(list.join(' ')).replace(/-/g, '%2D');
+  return `${ref.URL}${ref.URL.includes('#') ? '' : '#'}:~:text=${words.length > 12 ? `${part(words.slice(0, 5))},${part(words.slice(-5))}` : part(words)}`;
+}
+
+function source(ref, dir, checked, n, tag) {
+  const c = ref.custom;
+  const q = c.quote;
+  const row = checked.get(ref.id);
+  const result = c.proof === 'quote' ? (row && RESULT[row.result]) || ['neutral', 'Frase sin comprobar'] : null;
+  const meta = [c.proof === 'measure' ? 'Prueba propia' : authorsOf(ref), dateOf(ref.issued), READS[c.read], c.interested ? 'parte interesada' : '', ref.accessed ? `consultada el ${dateOf(ref.accessed)}` : ''].filter(Boolean).join(' · ');
+  return `<${tag} class="rs-source-title"><span class="rs-n">${n.get(ref.id)}</span> ${esc(ref.title)}</${tag}><p class="source">${esc(meta)}</p>`
+    + (result ? chip(...result) : '')
+    + (q?.exact ? `<blockquote>${q.prefix ? `…${esc(q.prefix)}` : ''}<mark>${esc(q.exact)}</mark>${q.suffix ? `${esc(q.suffix)}…` : ''}</blockquote>` : '')
+    + (row?.result === 'not_found' && row.similar?.text ? `<p><strong>En la página hay una parecida:</strong> «${esc(row.similar.text)}»</p>` : '')
+    + (q?.where ? `<p class="source">Dónde: ${esc(q.where)}</p>` : '')
+    + (c.how ? `<p><strong>Qué se hizo:</strong> ${esc(c.how)}</p>` : '') + (c.result ? `<p><strong>Qué salió:</strong> ${esc(c.result)}</p>` : '')
+    + (ref.URL ? `<p><a href="${esc(linkTo(ref))}" target="_blank" rel="noopener noreferrer">Abrir la página</a>${q?.exact ? ' <span class="source">Si no marca la frase, búscala en ella.</span>' : ''}</p>` : '')
+    + (c.capture ? shot(dir, c.capture, `Captura de ${ref.title}`) : '');
+}
+
+// De dónde sale la respuesta, contado por el programa y no por quien la escribe.
+function howChecked(item, refs, checked) {
+  const used = citesOf(item.finding).map((id) => refs.get(id)).filter(Boolean);
+  const count = (f) => used.filter(f).length;
+  const quotes = used.filter((r) => r.custom.proof === 'quote');
+  const found = quotes.filter((r) => checked.get(r.id)?.result === 'found').length;
+  return [plural(used.length, 'fuente', 'fuentes') + ':',
+    [quotes.length && `${plural(quotes.length, 'frase citada', 'frases citadas')} (${found} ${found === 1 ? 'encontrada' : 'encontradas'} en su página)`,
+      count((r) => r.custom.proof === 'data') && plural(count((r) => r.custom.proof === 'data'), 'dato', 'datos'),
+      count((r) => r.custom.proof === 'measure') && plural(count((r) => r.custom.proof === 'measure'), 'prueba propia', 'pruebas propias')].filter(Boolean).join(', ')].join(' ');
+}
+
+function question(item, n, refs, checked) {
+  const level = certaintyLevel(item.certainty);
+  const conclusion = item.conclusion || 'pending';
+  const against = item.against || [];
+  const unverified = item.unverified || [];
+  return `<article class="rs-card" id="${esc(item.id)}"><div class="rs-chips">${chip(CHIP[conclusion], CONCLUSIONS[conclusion])}${level ? chip('neutral', `Certeza ${level}`) : ''}</div>`
+    + `<h3>${esc(item.title)}</h3>${item.finding ? rich(item.finding, n) : '<p class="sub">Todavía no tiene respuesta.</p>'}`
+    + (item.finding ? `<p class="source">${esc(howChecked(item, refs, checked))}</p>` : '')
+    + (against.length ? `<div class="rs-against"><h4>Lo que va en contra</h4>${against.map((a) => `<div>${rich(a.ref ? `${a.says} [@${a.ref}]` : a.says, n)}${a.explained ? `<p><strong>Por qué no cambia la respuesta:</strong> ${esc(a.explained)}</p>` : '<p><strong>Sin explicar.</strong></p>'}</div>`).join('')}</div>` : '')
+    + `<details><summary>Qué falta por comprobar y por qué esa certeza</summary>`
+    + (unverified.length ? `<p><strong>Sin comprobar:</strong></p><ul>${unverified.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>` : '<p>Nada apuntado como sin comprobar.</p>')
+    + (item.searched_against ? `<p><strong>Qué se buscó en contra:</strong> ${esc(item.searched_against)}</p>` : '')
+    + (item.known ? `<p><strong>Lo que se sabía antes:</strong> ${esc(item.known)}</p>` : '')
+    + (item.certainty?.why ? `<p><strong>Por qué${level ? ` es ${level}` : ''}:</strong> ${esc(item.certainty.why)}</p>` : '') + '</details></article>';
+}
+
+function options(p, titles) {
+  return `<h2>${esc(p.text)}</h2><div class="rs-options">${p.options.map((o, i) => `<section class="rs-card"><h3>${i + 1}. ${esc(o.title)}${i ? '' : ` ${chip('decide', 'Recomendada')}`}</h3>`
+    + `<dl><div><dt>Ganas</dt><dd>${esc(o.gain)}</dd></div><div><dt>Cuesta</dt><dd>${esc(o.cost)}</dd></div><div><dt>Riesgo</dt><dd>${esc(o.risk)}</dd></div></dl>`
+    + (o.items?.length ? `<p class="source">Se apoya en: ${o.items.map((id) => `<a href="#${esc(id)}">${esc(titles.get(id))}</a>`).join(' · ')}</p>` : '') + '</section>').join('')}</div>`
+    + (p.change_mind ? `<p><strong>Qué haría cambiar de opinión:</strong> ${esc(p.change_mind)}</p>` : '');
+}
+
+// { index, items }: el cuerpo de cada página.
+export function researchPages({ dir, report }) {
+  const n = numbers(report);
+  const refs = new Map(report.references.map((r) => [r.id, r]));
+  const checked = checkedReferences(dir, report);
+  const inOrder = [...n.keys()].map((id) => refs.get(id)).filter(Boolean);
+  const summary = Object.entries(SUMMARY_KEYS).filter(([k]) => report.summary?.[k]).map(([k, label]) => `<div><dt>${label}</dt><dd>${esc(report.summary[k])}</dd></div>`).join('');
+  const groups = report.groups.map((g) => [g, report.items.filter((it) => it.group === g)]).filter(([, list]) => list.length);
+  return {
+    index: `<main class="wrap rs"><header class="page-head"><h1>${esc(report.title)}</h1>${report.intro ? `<p class="lead">${esc(report.intro)}</p>` : ''}</header>`
+      + (summary ? `<dl class="rs-summary">${summary}</dl>` : '')
+      + (inOrder.length ? '<p class="sub">Pulsa un número azul para ver su fuente.</p>' : '')
+      + groups.map(([g, list]) => `<h2>${esc(g)}</h2>${list.map((it) => question(it, n, refs, checked)).join('')}`).join('')
+      + (report.proposals ? options(report.proposals, new Map(report.items.map((it) => [it.id, it.title]))) : '')
+      + inOrder.map((r) => `<dialog class="rs-dialog" id="source-${esc(r.id)}" aria-label="${esc(`Fuente ${n.get(r.id)}`)}"><form method="dialog"><button class="rs-close" aria-label="Cerrar">×</button></form>${source(r, dir, checked, n, 'h3')}</dialog>`).join('') + '</main>',
+    items: `<main class="wrap rs"><header class="page-head"><h1>Bibliografía</h1><p class="lead">${plural(inOrder.length, 'fuente', 'fuentes')}, en el orden en que se citan.</p></header>`
+      + inOrder.map((r) => `<article class="rs-card" id="ref-${esc(r.id)}">${source(r, dir, checked, n, 'h2')}</article>`).join('') + '</main>',
+  };
+}

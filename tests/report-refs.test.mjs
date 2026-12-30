@@ -15,7 +15,8 @@ const TMP = mkdtempSync(join(tmpdir(), 'tandem-refs-test-'));
 process.env.TANDEM_DATA_DIR = join(TMP, 'data');
 
 const { findQuote, htmlToText, normalize, readings } = await import('../scripts/quote-search.mjs');
-const { checkReferences, isPublicAddress, printReferences, quoteMark, readReferences } = await import('../scripts/report-refs.mjs');
+const { checkReferences, isPublicAddress, printReferences, readReferences } = await import('../scripts/report-refs.mjs');
+const { quoteMark } = await import('../scripts/report-research.mjs');
 const { createReportServer } = await import('../scripts/report-server.mjs');
 const { main } = await import('../scripts/report.mjs');
 
