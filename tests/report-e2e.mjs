@@ -203,7 +203,7 @@ await testInBrowser('report e2e', async ({ ok, url, dir, report, reportFile, tod
 
   // Con todo contestado: Tareas abre «En marcha» y el inicio lleva a lo que está en marcha.
   const pendingIds = await evaluate(`document.querySelector('.menu').dataset.questions.split(' ').filter(Boolean)`);
-  for (const id of pendingIds) await evaluate(`fetch('api/answers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: ${JSON.stringify(id)}, text: 'vale' }) }).then((r) => r.ok)`);
+  for (const id of pendingIds) await evaluate(`fetch('api/answers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: ${JSON.stringify(id)}, question: document.querySelector('form[data-id="${id}"]').dataset.asked, text: 'vale' }) }).then((r) => r.ok)`);
   // (las peticiones salen de la página sin esperar: se espera a verlas guardadas)
   await until(() => { const saved = JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8')).answers; return pendingIds.every((id) => saved[id]); }, 'every question to be answered');
   await go(`${url}now.html`);
