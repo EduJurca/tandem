@@ -5,6 +5,7 @@
   var page = document.documentElement.dataset.page;
   var API = 'api/answers';
   var saved = {};  // id → respuesta guardada en el servidor
+  var outdated = {};  // id → el visto bueno a algo que ha cambiado después: vuelve a estar por revisar
   var forms = [].slice.call(document.querySelectorAll('form.q'));
   var pointIds = document.querySelector('.menu').dataset.questions.split(' ').filter(Boolean);
 
@@ -408,14 +409,16 @@
     box.classList.toggle('folded', yes); box.querySelector('.fold').setAttribute('aria-expanded', yes ? 'false' : 'true');
   }
   function fillVerdict(form, keepText) {
-    var a = saved[form.dataset.id], box = form.closest('.to-review'), area = form.querySelector('textarea');
+    var a = saved[form.dataset.id], old = !a && outdated[form.dataset.id], box = form.closest('.to-review'), area = form.querySelector('textarea');
+    box.querySelector('.changed-mark').hidden = !old;
     box.classList.toggle('is-answered', !!a);
     box.querySelector('.answered').hidden = !a;
     box.querySelectorAll('.new-mark').forEach(function (n) { n.hidden = !!a; });
     form.querySelectorAll('[data-option]').forEach(function (b) { b.classList.toggle('chosen', !!a && a.option === Number(b.dataset.option)); });
     form.querySelector('.remove').hidden = !a;
     if (!keepText) { area.value = a && a.option === 2 ? a.text || '' : ''; form.querySelector('.why').hidden = !(a && a.option === 2); }
-    say(form, a ? 'Guardada' + when(a.date) + '.' : '', a ? 'ok' : '');
+    if (old) say(form, 'Dijiste «Está bien»' + when(old.date) + ', pero ha cambiado después: míralo otra vez.', 'pending');
+    else say(form, a ? 'Guardada' + when(a.date) + '.' : '', a ? 'ok' : '');
   }
   // Si se está escribiendo qué hay que cambiar, y aún no se ha enviado.
   function writingVerdict(form) {
@@ -426,7 +429,7 @@
     var id = form.dataset.id, box = form.closest('.to-review'), why = form.querySelector('.why'), area = form.querySelector('textarea');
     function send(option, text) {
       say(form, 'Guardando…', '');
-      request('POST', API, { id: id, question: form.dataset.asked, option: option, option_text: form.querySelector('[data-option="' + option + '"]').textContent, text: text }).then(function (d) {
+      request('POST', API, { id: id, question: form.dataset.asked, mark: form.dataset.mark, option: option, option_text: form.querySelector('[data-option="' + option + '"]').textContent, text: text }).then(function (d) {
         saved[id] = d.answer; answeredHere[id] = option !== 1; fillVerdict(form); foldReview(box, true); hideAnswered(); countAnswers();
       }).catch(function (err) { say(form, err.message || 'No se ha podido guardar.', 'bad'); });
     }
@@ -524,7 +527,7 @@
   function load(keepTouched) {
     var touched = keepTouched ? forms.filter(changed) : [];
     return request('GET', API).then(function (d) {
-      saved = d.answers || {};
+      saved = d.answers || {}; outdated = d.outdated || {};
       forms.forEach(function (f) { if (touched.indexOf(f) < 0) fill(f); });
       verdicts.forEach(function (f) { fillVerdict(f, keepTouched && writingVerdict(f)); });
       if (!keepTouched) restoreWriting();
