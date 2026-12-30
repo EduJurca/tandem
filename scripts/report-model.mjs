@@ -35,6 +35,7 @@ export const NOW_PART_KEYS = ['decide', 'review', 'in-progress', 'decided', 'par
 // Lo terminado espera el visto bueno de la persona. Su respuesta se guarda como otra más, con este id.
 export const REVIEW_OPTIONS = ['Está bien', 'Hay que cambiar algo'];
 export const reviewId = (r) => r.id || `rev-${r.item}`;
+export const reviewQuestion = (title) => `¿Está bien cómo quedó «${title}»?`;
 export const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const IMAGE_RE = /\.(png|jpe?g|webp|gif)$/i;
 const SAFE_PATH_RE = /^captures\/[A-Za-z0-9._/-]+$/;
@@ -446,7 +447,7 @@ export function readQuestions(dir) {
     const today = readJson(todayFile);
     for (const p of Array.isArray(today?.points) ? today.points : []) if (isObj(p)) add(p.id, p.question);
     const titles = new Map((Array.isArray(report?.items) ? report.items : []).filter(isObj).map((it) => [it.id, it.title]));
-    for (const r of Array.isArray(today?.review) ? today.review : []) if (isObj(r) && titles.has(r.item)) add(reviewId(r), { text: `¿Está bien cómo quedó «${titles.get(r.item)}»?`, options: REVIEW_OPTIONS });
+    for (const r of Array.isArray(today?.review) ? today.review : []) if (isObj(r) && titles.has(r.item)) add(reviewId(r), { text: reviewQuestion(titles.get(r.item)), options: REVIEW_OPTIONS });
   }
   return out;
 }

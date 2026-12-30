@@ -10,7 +10,8 @@
 //
 //   GET    /api/state             la huella de cada página y cuándo cambiaron las respuestas (para ponerse al día)
 //   GET    /api/answers           { answers: { <id>: {...} } }
-//   POST   /api/answers           guarda { id, option (1..n o null), text }
+//   POST   /api/answers           guarda { id, option (1..n o null), text }; con { question, option_text }, lo que
+//                                 enseñaba la página: si ya no es lo que dicen los datos, 409 y no se guarda
 //   DELETE /api/answers?id=<id>   quita la respuesta
 //   GET    /api/messages          { messages: [...] }: las notas a los agentes (report-messages.mjs)
 //   POST   /api/messages          guarda { agent: { id, what } | line: { n, text }, text }
@@ -70,7 +71,13 @@ function writeAnswers(dir, answers) {
   renameSync(tmp, file);
 }
 
-// Las preguntas y sus opciones se leen en cada guardado: cambiar una no pide reiniciar.
+// Compara un texto con el que enseñaba la página. El navegador rehace los saltos de línea: no cuentan.
+const squash = (s) => s.replace(/\s+/g, ' ').trim();
+const sameText = (seen, now) => typeof seen === 'string' && typeof now === 'string' && squash(seen) === squash(now);
+
+// Las preguntas y sus opciones se leen en cada guardado: cambiar una no pide reiniciar. Por eso la página
+// dice también qué enseñaba: con sólo la posición se guardaría la opción que haya ahí ahora, que puede ser
+// otra.
 export function saveAnswer(dir, input) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new Rejection(400, 'La respuesta no tiene el formato esperado.');
   let questions;
@@ -80,13 +87,14 @@ export function saveAnswer(dir, input) {
   const question = typeof input.id === 'string' ? questions.get(input.id) : undefined;
   if (!question) throw new Rejection(404, 'Ese punto no tiene pregunta.');
   const { option } = input;
-  if (option !== null && option !== undefined && (!Number.isInteger(option) || option < 1 || option > question.options.length)) {
-    throw new Rejection(400, 'Esa opción no existe en la pregunta.');
-  }
+  if (option !== null && option !== undefined && (!Number.isInteger(option) || option < 1)) throw new Rejection(400, 'Esa opción no existe en la pregunta.');
   const raw = input.text ?? '';
   if (typeof raw !== 'string' || raw.length > MAX_TEXT) throw new Rejection(400, `El texto no puede pasar de ${MAX_TEXT} caracteres.`);
   const text = raw.trim();
   if (!option && !text) throw new Rejection(400, 'Marca una opción o escribe algo antes de guardar.');
+  if (!sameText(input.question, question.text) || (option && !sameText(input.option_text, question.options[option - 1]))) {
+    throw new Rejection(409, 'La pregunta ha cambiado mientras la tenías abierta. No se ha guardado nada: mira los cambios y vuelve a guardar.');
+  }
   const answer = {
     id: input.id,
     question: question.text,

@@ -14,7 +14,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TMP = mkdtempSync(join(tmpdir(), 'tandem-report-test-'));
 process.env.TANDEM_DATA_DIR = join(TMP, 'data');  // antes de cargar los módulos: el CLI escribe ahí
 
-const { loadReport, validate } = await import('../scripts/report-model.mjs');
+const { loadReport, readQuestions, validate } = await import('../scripts/report-model.mjs');
 const { workingAgents, sessionsDirOf } = await import('../scripts/report-agents.mjs');
 const { renderSite, writeSite } = await import('../scripts/report-render.mjs');
 const { createReportServer } = await import('../scripts/report-server.mjs');
@@ -305,6 +305,9 @@ process.stdout.write('[report server]\n');
     req.end();
   });
   const post = (payload, headers = { 'Content-Type': 'application/json' }) => call('/api/answers', { method: 'POST', headers, body: JSON.stringify(payload) });
+  // Lo que manda la página: además de la respuesta, la pregunta y la opción que enseñaba.
+  const shown = (id, option) => { const q = readQuestions(dir).get(id); return { question: q.text, option_text: option ? q.options[option - 1] : null }; };
+  const reply = (payload) => post({ ...shown(payload.id, payload.option), ...payload });
 
   ok('it builds on start', errors.length === 0 && existsSync(join(dir, 'site', 'items.html')));
   ok('/ is the index', (await call('/')).text.includes('data-page="index"'));
@@ -330,17 +333,38 @@ process.stdout.write('[report server]\n');
   ok('a page cannot be written to', (await call('/items.html', { method: 'POST' })).status === 405);
 
   // Respuestas.
-  const saved = await post({ id: 'fis-01', option: 1, text: '  con matiz ' });
+  const saved = await reply({ id: 'fis-01', option: 1, text: '  con matiz ' });
   ok('a valid answer is saved with the wording of the moment', saved.status === 200 && saved.data.answer.option_text === 'Sí: como el dibujo' && saved.data.answer.text === 'con matiz' && saved.data.answer.question === '¿Se pone la línea del haber al revés?');
-  ok('a point of today.json can be answered too', (await post({ id: 't-subir', option: 2 })).data.answer.option_text === 'Todavía no');
+  ok('a point of today.json can be answered too', (await reply({ id: 't-subir', option: 2 })).data.answer.option_text === 'Todavía no');
   writeFileSync(join(dir, 'today.json'), JSON.stringify({ ...exampleToday(), review: [{ item: 'fac-02' }] }));
-  const verdict = await post({ id: 'rev-fac-02', option: 1 });
+  const verdict = await reply({ id: 'rev-fac-02', option: 1 });
   ok('the go-ahead is saved like any other answer', verdict.status === 200 && verdict.data.answer.option_text === 'Está bien' && verdict.data.answer.question.startsWith('¿Está bien cómo quedó «'));
   await call('/api/answers?id=rev-fac-02', { method: 'DELETE' });
   writeFileSync(join(dir, 'today.json'), JSON.stringify(exampleToday()));
-  ok('text alone is an answer', (await post({ id: 't-sufijo', text: 'depende' })).data.answer.option === null);
-  ok('an option that does not exist → 400', (await post({ id: 'fis-01', option: 9 })).status === 400);
-  ok('neither option nor text → 400', (await post({ id: 'fis-01', text: '   ' })).status === 400);
+  ok('text alone is an answer', (await reply({ id: 't-sufijo', text: 'depende' })).data.answer.option === null);
+  ok('an option that is not a position → 400', (await reply({ id: 'fis-01', option: '1' })).status === 400 && (await reply({ id: 'fis-01', option: 0 })).status === 400);
+  ok('neither option nor text → 400', (await reply({ id: 'fis-01', text: '   ' })).status === 400);
+  // Los datos cambian con la página abierta: se guarda lo que la persona tenía delante, o nada.
+  const before = readFileSync(join(dir, 'answers.json'), 'utf8');
+  const turned = example();
+  const asked = turned.items.find((it) => it.id === 'fis-01').question;
+  const seen = shown('fis-01', 1);
+  const changeTo = (change) => { Object.assign(asked, change); writeFileSync(join(dir, 'report.json'), JSON.stringify(turned)); };
+  const refusedAs = async (payload) => { const r = await post({ id: 'fis-01', ...payload }); return r.status === 409 && r.data.error.includes('ha cambiado') && readFileSync(join(dir, 'answers.json'), 'utf8') === before; };
+  changeTo({ options: [...asked.options].reverse() });
+  ok('the options turned round since the page was opened → 409, and nothing is written', await refusedAs({ ...seen, option: 1 }));
+  ok('the wording the person saw, in its new place, is saved', (await post({ id: 'fis-01', ...seen, option: 2 })).data.answer.option_text === seen.option_text);
+  writeFileSync(join(dir, 'answers.json'), before);
+  changeTo({ options: [seen.option_text] .concat('Otra') });
+  ok('an option that is no longer there → 409', await refusedAs({ ...seen, option: 3, option_text: 'La tercera' }));
+  changeTo({ text: '¿Se quita la línea del haber?' });
+  ok('another question with the same option → 409', await refusedAs({ ...seen, option: 1 }));
+  ok('text alone for another question → 409', await refusedAs({ question: seen.question, text: 'depende' }));
+  ok('without saying what the page showed → 409', await refusedAs({ option: 1 }) && await refusedAs({ text: 'depende' }));
+  changeTo({ text: 'Con  dos espacios\r\ny un salto' });
+  ok('spaces and line breaks do not count as a change: the browser rewrites them', (await post({ id: 'fis-01', option: 1, option_text: seen.option_text, question: 'Con dos espacios\ny un salto' })).status === 200);
+  writeFileSync(join(dir, 'answers.json'), before);
+  writeFileSync(join(dir, 'report.json'), JSON.stringify(example()));
   ok('an item without a question → 404', (await post({ id: 'fac-01', option: 1 })).status === 404);
   ok('not JSON → 415', (await post({ id: 'fis-01', option: 1 }, { 'Content-Type': 'text/plain' })).status === 415);
   ok('too long → 413 or 400', [400, 413].includes((await post({ id: 'fis-01', text: 'x'.repeat(30000) })).status));
@@ -408,7 +432,7 @@ process.stdout.write('[report server]\n');
   server.rebuild();
   ok('fixed data clears the error', (await call('/api/state')).data.error === '');
   writeFileSync(join(dir, 'answers.json'), 'roto');
-  ok('a broken answers.json is not overwritten', (await post({ id: 'fis-01', option: 2 })).status === 500 && readFileSync(join(dir, 'answers.json'), 'utf8') === 'roto');
+  ok('a broken answers.json is not overwritten', (await reply({ id: 'fis-01', option: 2 })).status === 500 && readFileSync(join(dir, 'answers.json'), 'utf8') === 'roto');
   await server.close();
 }
 
