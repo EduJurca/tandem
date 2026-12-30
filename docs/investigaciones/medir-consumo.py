@@ -14,21 +14,32 @@ import sys
 
 # Dólares por millón de tokens: entrada, escribir en caché (1 h), leer de caché, salida. Escribir en la caché de
 # 5 minutos cuesta 1,25 veces la entrada.
-# https://platform.claude.com/docs/en/about-claude/pricing · consultado el 29/12/2026
+# https://platform.claude.com/docs/en/about-claude/pricing · consultado el 30/12/2026
 PRICES = {
     'fable-5-2': (8, 16, 0.20, 40),
     'opus-5-6': (4, 8, 0.20, 20),
+    'opus-5-5': (4, 8, 0.20, 20),
     'sonnet-5-6': (2, 4, 0.10, 10),
+    'haiku-5-5': (0.10, 0.20, 0.01, 0.50),
 }
-DEFAULT = PRICES['opus-5-6']
+# Haiku 5.5 cobra otra tarifa a la petición que pasa de 100.000 tokens de entrada, contando lo que lee de caché.
+LONG = {'haiku-5-5': (100_000, (0.50, 1, 0.05, 2.50))}
+UNKNOWN = (0, 0, 0, 0)  # un modelo sin precio no entra en el coste, y se avisa
 LETTERS = 2.25     # letras por token, medido en una sesión en español con mucho código; sólo para repartir
 IMAGE = 1400       # tokens por captura, la mediana medida en esa sesión
 SUMMARY = 10_000   # tokens que se escriben al resumir la conversación, a ojo
 REREAD = 30_000    # tokens que hay que volver a leer al empezar de cero, a ojo
 
 
-def price(model):
-    return next((p for k, p in PRICES.items() if k in (model or '')), DEFAULT)
+def price(model, prompt):
+    name = next((k for k in PRICES if k in (model or '')), None)
+    if name in LONG and prompt > LONG[name][0]:
+        return LONG[name][1]
+    return PRICES.get(name, UNKNOWN)
+
+
+def dollars_text(cost):
+    return f'{cost:.2f} $' if cost >= 1 else f'{cost:.4f} $'  # un agente suelto puede no llegar al céntimo
 
 
 def size(content):
@@ -94,11 +105,15 @@ def main(path):
         sys.exit('no hay pasos con consumo en ese fichero')
 
     total, money, sizes, rates = collections.Counter(), collections.Counter(), [], []
+    unpriced = collections.defaultdict(lambda: [0, 0])
     models, saved_again, previous = collections.Counter(), collections.defaultdict(lambda: [0, 0, 0.0]), None
     for n, (usage, model, when) in enumerate(steps.values()):
         fresh, write, read, out = (usage.get(k) or 0 for k in ('input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'))
-        p = price(model)
+        p = price(model, fresh + write + read)
         models[model] += 1
+        if p is UNKNOWN and fresh + write + read + out:  # los avisos de Claude Code salen como «<synthetic>», sin tokens
+            unpriced[model][0] += 1
+            unpriced[model][1] += fresh + write + read + out
         hour = (usage.get('cache_creation') or {}).get('ephemeral_1h_input_tokens', write)
         write_cost = p[1] if not write else (hour * p[1] + (write - hour) * p[0] * 1.25) / write
         when = datetime.datetime.fromisoformat(when.replace('Z', '+00:00'))
@@ -117,15 +132,21 @@ def main(path):
         sizes.append(fresh + write + read)
         rates.append(p)
     cost = sum(money.values())
+
+    def share(dollars):
+        return f'{100 * dollars / cost:3.0f} % del coste' if cost else 'sin coste conocido'
+
     print(f'Pasos: {len(steps)} · modelos: {dict(models)} · conversación resumida {len(cuts)} veces')
     print(f'Tamaño de la conversación por paso: media {sum(sizes) // len(sizes):,} · máximo {max(sizes):,} · mínimo {min(sizes):,}')
-    print(f'Equivalente a precio de API: {cost:.0f} $ (con suscripción no se paga así; sirve para comparar)\n')
+    for model, (times, tokens) in unpriced.items():
+        print(f'AVISO: no sé el precio de «{model}» ({times} {"paso" if times == 1 else "pasos"}): sus {tokens:,} tokens NO están en el coste. Ponlo en PRICES.')
+    print(f'Equivalente a precio de API: {dollars_text(cost)}{", sin contar lo del aviso" if unpriced else ""} (con suscripción no se paga así; sirve para comparar)\n')
     for name, tokens in total.most_common():
-        print(f'  {name:26} {tokens:>13,} tokens  {100 * money[name] / cost:3.0f} % del coste')
+        print(f'  {name:26} {tokens:>13,} tokens  {share(money[name])}')
 
     print('\nVeces que se guardó de nuevo la conversación entera:')
     for why, (times, tokens, dollars) in sorted(saved_again.items(), key=lambda x: -x[1][2]):
-        print(f'  {why:26} {times:3} veces  {tokens:>11,} tokens  {100 * dollars / cost:3.0f} % del coste')
+        print(f'  {why:26} {times:3} veces  {tokens:>11,} tokens  {share(dollars)}')
 
     # Qué llena la conversación: cada cosa pesa su tamaño por los pasos que quedan hasta el siguiente resumen.
     limits = cuts + [len(steps)]
@@ -138,6 +159,8 @@ def main(path):
         print(f'  {kind:38} {amount[kind] / 1000:5.0f} mil tokens  {100 * w / sum(weight.values()):3.0f} %')
     print(f'  órdenes repetidas idénticas y seguidas: {repeated}')
 
+    if not cost:
+        return
     # Y si se cortara antes: se relee menos, pero cada corte se paga. Al resumir se escribe el resumen y se guarda
     # lo que queda; al empezar de cero se vuelven a leer las instrucciones y los ficheros que hagan falta.
     after = [sizes[c] for c in cuts if c < len(sizes)]
