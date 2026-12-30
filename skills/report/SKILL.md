@@ -206,7 +206,8 @@ anything else that is waiting.
 Only `id`, `group`, `title`, `kind` and `task.asks` / `task.change` are required in an item.
 `project` is the folder the work is done in (the working directory of the Claude Code sessions; a list
 if there are several). With it, "Tareas › En marcha" shows by itself the agents that are working there right
-now — their short description and how long they have been at it — and drops them when they finish.
+now — their short description and how long they have been at it — and drops them when they finish. The agents
+of a workflow do not show there: put that work in `in_progress` by hand.
 `status` is `open` (default), `closed` (closed or waiting for a reply), `deferred` or `other`
 (someone else has it). A `clarification` dated after the person's answer brings the question back
 as "to review".
@@ -256,7 +257,10 @@ request until they have seen how it turned out and said "Está bien". When you f
 meanwhile ("Sin subir", a local branch…). "Tareas › Por revisar" shows it, folded in one line, with two
 answers that are saved like any other, under the id `rev-<item>`:
 
-- "Está bien": push it, and take the line out of `review`. Until then it does not show in "Hecho".
+- "Está bien": say in the chat what you are about to push, where, and by which go-ahead (the item and the
+  time it was given); then push it, and take the line out of `review`: until then it does not show in "Hecho".
+  The page has no password, so another program could have answered: if the person says that go-ahead is not
+  theirs, do not push.
 - "Hay que cambiar algo", with what: fix it, bring `resolved` up to date and put it back with a new `id`
   (`rev-<item>-2`) and what you changed in `thread`, as when asking again. If you do not agree or there
   is nothing to change, say so there too. It goes first in the list and your reply is read without

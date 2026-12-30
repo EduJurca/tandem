@@ -36,7 +36,8 @@ done it moves to "Resueltos" with the screen before and after, what was done and
 
 When the report says which project it is about (`project` in `report.json`), "Tareas › En marcha" lists, under the tasks, the
 Claude Code agents working there at that moment — only their short description, when they started, how
-long they have been running and their last sign of life — and removes them when they finish.
+long they have been running and their last sign of life — and removes them when they finish. The agents
+launched by a workflow are not listed.
 
 You can write to an agent while it works: "Añadir Comentario" under it opens a box for a clarification or
 one more detail. The page stores the note; the Claude Code session that launched the agent passes it
@@ -99,5 +100,8 @@ The format of the two data files and the rules for writing them are in the
   could read your captures by pointing a name of its own at `127.0.0.1`.
 - It serves the four pages and the images under `captures/`, nothing else: not the data files, not
   the answers, no folder listings.
-- Like the debugging port, it has no password: any program on your computer can read the report while
-  it is being served. Stop the server when the review is over.
+- Like the debugging port, it has no password. While the report is being served, any program on your
+  computer (another user's too, if you share it) can read it, answer in your name, "Está bien" included,
+  and leave notes for the agents. Another website cannot. Stop the server when the review is over.
+- So the go-ahead on the page is not the last word: before pushing, Claude says in the chat what it is
+  about to push and by which go-ahead. If it names one you did not give, stop it.
