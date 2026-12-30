@@ -3,8 +3,8 @@
 // (report-render), lo que el servidor sirve y a quién (report-server) y el CLI (report.mjs).
 // Sin dependencias: mini-runner. Uso: node tests/report.test.mjs
 
-import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -525,6 +525,40 @@ process.stdout.write('[report cli]\n');
     try { piped = execFileSync('sh', ['-c', `node "${join(ROOT, 'scripts', 'report.mjs')}" answers "${dir}" 2>&1 | head -1`], { encoding: 'utf8', env: process.env }); } catch (e) { piped = `failed: ${e.message}`; }
     ok('a cut output does not crash the command', piped.trim() === '{');
   }
+}
+
+// ── Las notas, con varios escribiendo a la vez ─────────────────────────────────
+{
+  const locks = (dir) => readdirSync(dir).filter((f) => /\.(lock|break|tmp)$/.test(f));
+  // Cinco procesos: cuatro añaden 40 notas cada uno mientras otro marca 40 que ya estaban.
+  const crowd = async (dir) => {
+    const marks = Array.from({ length: 40 }, (_, i) => ({ id: `m-${i}`, agent: { id: 'a1', what: 'x' }, line: null, text: `${i}`, date: '2027-01-01T10:00:00', status: 'sent' }));
+    writeFileSync(join(dir, 'messages.json'), JSON.stringify({ messages: marks }));
+    const code = `const { addMessage, updateMessage } = await import(process.argv[1]); const [, , dir, who] = process.argv;
+      for (let i = 0; i < 40; i++) { if (who === 'mark') updateMessage(dir, 'm-' + i, { status: 'done' }); else addMessage(dir, { agent: { id: 'a1', what: 'x' }, text: who + ' ' + i }); }`;
+    const codes = await Promise.all(['a', 'b', 'c', 'd', 'mark'].map((who) => new Promise((done) => {
+      spawn(process.execPath, ['--input-type=module', '-e', code, new URL('../scripts/report-messages.mjs', import.meta.url).href, dir, who], { stdio: ['ignore', 'ignore', 'inherit'] }).on('exit', done);
+    })));
+    const now = readMessages(dir);
+    return { failed: codes.filter(Boolean).length, added: new Set(now.filter((m) => /^[a-d] /.test(m.text)).map((m) => m.text)).size, marked: now.filter((m) => m.status === 'done').length };
+  };
+  const [together, abandoned] = ['notas-a-la-vez', 'notas-turno-abandonado'].map(freshDir);
+  // El de un proceso que murió con el turno cogido.
+  writeFileSync(join(abandoned, 'messages.json.lock'), '1-de-otro');
+  const [a, b] = await Promise.all([crowd(together), crowd(abandoned)]);
+  ok('five processes writing notes at once: none is lost, nor any mark', a.failed === 0 && a.added === 160 && a.marked === 40);
+  ok('the same when one died holding the turn: it is released, and still none is lost', b.failed === 0 && b.added === 160 && b.marked === 40);
+  ok('nothing of the turns is left behind', locks(together).length === 0 && locks(abandoned).length === 0);
+
+  const { LockError, withFileLock } = await import('../scripts/file-lock.mjs').catch(() => ({}));
+  const file = join(TMP, 'turnos.json');
+  const refused = (fn) => { try { fn(); return false; } catch (e) { return e instanceof LockError; } };
+  ok('an error while holding the turn releases it', (() => { try { withFileLock(file, () => { throw new Error('x'); }); } catch { /* el de dentro */ } return !existsSync(`${file}.lock`); })());
+  ok('who lost the turn cannot write, and does not release the one of another', refused(() => withFileLock(file, (check) => { writeFileSync(`${file}.lock`, 'otro'); check(); }))
+    && readFileSync(`${file}.lock`, 'utf8') === 'otro');
+  let worked = false;
+  ok('while another holds it, it waits and in the end says so, without writing', refused(() => withFileLock(file, () => { worked = true; }, { staleMs: 5000, limitMs: 60 })) && !worked && existsSync(`${file}.lock`));
+  ok('the same mark for too long is an abandoned turn', withFileLock(file, () => 'hecho', { staleMs: 40, limitMs: 2000 }) === 'hecho' && !existsSync(`${file}.lock`));
 }
 
 rmSync(TMP, { recursive: true, force: true });
