@@ -14,7 +14,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TMP = mkdtempSync(join(tmpdir(), 'tandem-report-test-'));
 process.env.TANDEM_DATA_DIR = join(TMP, 'data');  // antes de cargar los módulos: el CLI escribe ahí
 
-const { loadReport, readQuestions, validate } = await import('../scripts/report-model.mjs');
+const { loadReport, readQuestions, reviewMark, validate } = await import('../scripts/report-model.mjs');
 const { workingAgents, sessionsDirOf } = await import('../scripts/report-agents.mjs');
 const { renderSite, writeSite } = await import('../scripts/report-render.mjs');
 const { createReportServer } = await import('../scripts/report-server.mjs');
@@ -306,7 +306,7 @@ process.stdout.write('[report server]\n');
   });
   const post = (payload, headers = { 'Content-Type': 'application/json' }) => call('/api/answers', { method: 'POST', headers, body: JSON.stringify(payload) });
   // Lo que manda la página: además de la respuesta, la pregunta y la opción que enseñaba.
-  const shown = (id, option) => { const q = readQuestions(dir).get(id); return { question: q.text, option_text: option ? q.options[option - 1] : null }; };
+  const shown = (id, option) => { const q = readQuestions(dir).get(id); return { question: q.text, option_text: option ? q.options[option - 1] : null, mark: q.mark }; };
   const reply = (payload) => post({ ...shown(payload.id, payload.option), ...payload });
 
   ok('it builds on start', errors.length === 0 && existsSync(join(dir, 'site', 'items.html')));
@@ -339,6 +339,36 @@ process.stdout.write('[report server]\n');
   writeFileSync(join(dir, 'today.json'), JSON.stringify({ ...exampleToday(), review: [{ item: 'fac-02' }] }));
   const verdict = await reply({ id: 'rev-fac-02', option: 1 });
   ok('the go-ahead is saved like any other answer', verdict.status === 200 && verdict.data.answer.option_text === 'Está bien' && verdict.data.answer.question.startsWith('¿Está bien cómo quedó «'));
+  // El visto bueno es para lo que se tenía delante: si cambia después, vuelve a estar por revisar.
+  const mark = (change = () => {}) => { const r = example(); const it = r.items.find((x) => x.id === 'fac-02'); change(it, r); writeFileSync(join(dir, 'report.json'), JSON.stringify(r)); return reviewMark(dir, it); };
+  const onPage = async () => { const { answers, outdated } = (await call('/api/answers')).data; return answers['rev-fac-02'] ? 'given' : outdated['rev-fac-02'] ? 'outdated' : 'none'; };
+  const cliStale = async () => { let out = ''; await main(['answers', dir], (line) => { out += line; }); return JSON.parse(out).answered.find((a) => a.id === 'rev-fac-02').stale; };
+  ok('the go-ahead keeps the fingerprint of what was shown, and stands while nothing changes', verdict.data.answer.mark === mark() && await onPage() === 'given' && await cliStale() === null);
+  for (const [what, change] of [['what was done', (it) => { it.resolved.done += ' Y otra cosa.'; }], ['how it was checked', (it) => { it.resolved.checked = 'A ojo.'; }],
+    ['what remains', (it) => { delete it.resolved.remaining; }], ['the captures', (it) => { it.resolved.captures = ['captures/fac-01.png']; }]]) {
+    mark(change);
+    ok(`after the go-ahead changes ${what}: it no longer stands, on the page or in answers`, await onPage() === 'outdated' && await cliStale() === 'content-changed');
+  }
+  const withShot = (it) => { it.resolved.captures = ['captures/fac-02.after-1.png']; };
+  writeFileSync(join(dir, 'captures', 'fac-02.after-1.png'), PNG);
+  const first = mark(withShot);
+  writeFileSync(join(dir, 'captures', 'fac-02.after-1.png'), Buffer.concat([PNG, Buffer.from('otra')]));
+  ok('a capture taken again under the same name is another one', mark(withShot) !== first);
+  ok('something else in the item does not count', mark((it) => { it.note = 'Una nota.'; it.status = 'deferred'; }) === mark());
+  mark((it) => { it.resolved.done = 'Otra cosa.'; });
+  const late = await post({ id: 'rev-fac-02', option: 1, question: verdict.data.answer.question, option_text: 'Está bien', mark: verdict.data.answer.mark });
+  ok('a go-ahead from a page that shows the work as it was → 409', late.status === 409 && late.data.error.includes('ha cambiado') && await onPage() === 'outdated');
+  ok('looked at again, it stands', (await reply({ id: 'rev-fac-02', option: 1 })).status === 200 && await onPage() === 'given' && await cliStale() === null);
+  await reply({ id: 'rev-fac-02', option: 2, text: 'el borde' });
+  mark();
+  ok('a change asked for is not undone by making it', await onPage() === 'given' && await cliStale() === null);
+  const old = JSON.parse(readFileSync(join(dir, 'answers.json'), 'utf8'));
+  old.answers['rev-fac-02'] = { ...verdict.data.answer, mark: undefined };
+  writeFileSync(join(dir, 'answers.json'), JSON.stringify(old));
+  mark((it) => { it.resolved.done = 'Otra cosa.'; });
+  ok('a go-ahead from before there were fingerprints stands as it did', await onPage() === 'given' && await cliStale() === null);
+  mark();
+  rmSync(join(dir, 'captures', 'fac-02.after-1.png'));
   await call('/api/answers?id=rev-fac-02', { method: 'DELETE' });
   writeFileSync(join(dir, 'today.json'), JSON.stringify(exampleToday()));
   ok('text alone is an answer', (await reply({ id: 't-sufijo', text: 'depende' })).data.answer.option === null);

@@ -100,4 +100,23 @@ await testInBrowser('report e2e, answers', async ({ ok, url, dir, report, report
   await send('rev-fac-02');
   await until(() => answers()['rev-fac-02'], 'the review to be saved');
   ok('review: and it is saved', answers()['rev-fac-02'].option_text === 'Hay que cambiar algo' && answers()['rev-fac-02'].text === 'el borde');
+
+  // El visto bueno deja de valer si después cambia lo hecho.
+  const inReview = () => evaluate(`(() => { const b = document.querySelector('#rev-fac-02'); return { listed: b.offsetHeight > 0, changed: b.querySelector('.changed-mark').offsetHeight > 0, count: document.querySelector('[data-tab="review"] span').textContent, says: b.querySelector('.q-state').textContent }; })()`);
+  await go(`${url}now.html?verdict#rev-fac-02`);
+  await evaluate(`document.querySelector('#rev-fac-02 .yes').click()`);
+  await until(() => answers()['rev-fac-02'].option === 1, 'the go-ahead to be saved');
+  await until(async () => !(await inReview()).listed, 'the approved work to leave the list');
+  ok('review: «Está bien» leaves the list, with nothing marked as changed', (await inReview()).count === '0' && !(await inReview()).changed);
+  report.items.find((it) => it.id === 'fac-02').resolved.done = 'Ahora hace otra cosa.';
+  write(question.options, question.text);
+  await until(async () => (await inReview()).changed, 'the work that has changed to come back', 10000);
+  const again = await inReview();
+  ok('review: what was done changes, and it comes back marked, saying when it was approved', again.listed && again.count === '1' && /^Dijiste «Está bien» el .* pero ha cambiado después/.test(again.says));
+  await go(`${url}index.html`);
+  ok('index: it counts as waiting again', await evaluate(`document.querySelector('[data-reviews]').textContent`) === '1');
+  await go(`${url}now.html?verdict-again#rev-fac-02`);
+  await evaluate(`document.querySelector('#rev-fac-02 .yes').click()`);
+  await until(async () => (await inReview()).count === '0', 'the new go-ahead to be saved');
+  ok('review: approved again, it stands', !(await inReview()).changed && answers()['rev-fac-02'].option === 1);
 });

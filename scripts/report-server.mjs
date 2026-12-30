@@ -9,9 +9,10 @@
 //     answers.json, ni listados de carpetas.
 //
 //   GET    /api/state             la huella de cada página y cuándo cambiaron las respuestas (para ponerse al día)
-//   GET    /api/answers           { answers: { <id>: {...} } }
-//   POST   /api/answers           guarda { id, option (1..n o null), text }; con { question, option_text }, lo que
-//                                 enseñaba la página: si ya no es lo que dicen los datos, 409 y no se guarda
+//   GET    /api/answers           { answers: { <id>: {...} }, outdated: { <id>: {...} } }: en outdated, los vistos
+//                                 buenos a algo que ha cambiado después
+//   POST   /api/answers           guarda { id, option (1..n o null), text }; con { question, option_text, mark }, lo
+//                                 que enseñaba la página: si ya no es lo que dicen los datos, 409 y no se guarda
 //   DELETE /api/answers?id=<id>   quita la respuesta
 //   GET    /api/messages          { messages: [...] }: las notas a los agentes (report-messages.mjs)
 //   POST   /api/messages          guarda { agent: { id, what } | line: { n, text }, text }
@@ -23,7 +24,7 @@ import { createServer } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 import { workingAgents } from './report-agents.mjs';
 import { NoteError, addMessage, localIso, readMessages, removeMessage } from './report-messages.mjs';
-import { IMAGE_RE, capturesSignature, loadReport, projectsOf, readQuestions } from './report-model.mjs';
+import { IMAGE_RE, REVIEW_OPTIONS, capturesSignature, loadReport, projectsOf, readQuestions, staleOf } from './report-model.mjs';
 import { BUILD_RE, SECTIONS, renderSite, writeSite } from './report-render.mjs';
 
 export const DEFAULT_PORT = 8799;
@@ -34,7 +35,8 @@ const PAGE_FILES = new Map(SECTIONS.map(([key, file]) => [`/${file}`, key]));
 const HEADERS = { 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
 const NOTE = 'Answers to the report\'s questions, written by tandem-report when «Guardar» is pressed on the page. '
   + 'option = position of the chosen answer (1 = the first, the recommended one; null = text only); '
-  + 'option_text = that answer as it was worded when it was chosen.';
+  + 'option_text = that answer as it was worded when it was chosen; '
+  + 'mark = fingerprint of the finished work a go-ahead was given to.';
 
 class Rejection extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -71,6 +73,18 @@ function writeAnswers(dir, answers) {
   renameSync(tmp, file);
 }
 
+// Las respuestas para la página. Un visto bueno a algo que ha cambiado después no cuenta como dado: va aparte.
+function answersForPage(dir) {
+  const answers = { ...readAnswers(dir) };
+  const outdated = {};
+  let questions = new Map();
+  try { questions = readQuestions(dir); } catch { /* datos rotos: se enseñan como están y /api/state lo dice */ }
+  for (const [id, q] of questions) {
+    if (q.mark && answers[id]?.option_text === REVIEW_OPTIONS[0] && staleOf(answers[id], q)) { outdated[id] = answers[id]; delete answers[id]; }
+  }
+  return { answers, outdated };
+}
+
 // Compara un texto con el que enseñaba la página. El navegador rehace los saltos de línea: no cuentan.
 const squash = (s) => s.replace(/\s+/g, ' ').trim();
 const sameText = (seen, now) => typeof seen === 'string' && typeof now === 'string' && squash(seen) === squash(now);
@@ -95,6 +109,9 @@ export function saveAnswer(dir, input) {
   if (!sameText(input.question, question.text) || (option && !sameText(input.option_text, question.options[option - 1]))) {
     throw new Rejection(409, 'La pregunta ha cambiado mientras la tenías abierta. No se ha guardado nada: mira los cambios y vuelve a guardar.');
   }
+  if (question.mark && input.mark !== question.mark) {
+    throw new Rejection(409, 'Lo hecho ha cambiado mientras lo tenías abierto. No se ha guardado nada: mira los cambios y vuelve a contestar.');
+  }
   const answer = {
     id: input.id,
     question: question.text,
@@ -102,6 +119,7 @@ export function saveAnswer(dir, input) {
     option_text: option ? question.options[option - 1] : null,
     text,
     date: localIso(),
+    ...(question.mark && { mark: question.mark }),
   };
   const answers = readAnswers(dir);
   answers[input.id] = answer;
@@ -233,7 +251,7 @@ export function createReportServer(dir, { port = DEFAULT_PORT, watchMs = 1000, l
 
     if (path === '/api/state' && read) { json(res, 200, state()); return; }
     if (path === '/api/answers') {
-      if (read) { json(res, 200, { answers: readAnswers(dir) }); return; }
+      if (read) { json(res, 200, answersForPage(dir)); return; }
       if (req.method === 'POST') { json(res, 200, { answer: saveAnswer(dir, await readBody(req)) }); return; }
       if (req.method === 'DELETE') {
         const id = url.searchParams.get('id');

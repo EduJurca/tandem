@@ -11,6 +11,7 @@
 //
 // Las reglas de validate() son los requisitos mínimos de un reporte: si cambian, cambia la skill.
 
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { dataDir } from './paths.mjs';
@@ -439,17 +440,36 @@ function todayWithDefaults(today) {
 // Lee sólo lo que necesita para guardar una respuesta: no exige que el reporte entero valide.
 export function readQuestions(dir) {
   const out = new Map();
-  const add = (id, q) => { if (isStr(id) && isObj(q) && isStr(q.text) && isStrList(q.options)) out.set(id, { text: q.text, options: q.options }); };
+  const add = (id, q) => { if (isStr(id) && isObj(q) && isStr(q.text) && isStrList(q.options)) out.set(id, { text: q.text, options: q.options, ...(q.mark && { mark: q.mark }) }); };
   const report = readJson(join(dir, 'report.json'));
   for (const item of Array.isArray(report?.items) ? report.items : []) if (isObj(item)) add(item.id, item.question);
   const todayFile = join(dir, 'today.json');
   if (existsSync(todayFile)) {
     const today = readJson(todayFile);
     for (const p of Array.isArray(today?.points) ? today.points : []) if (isObj(p)) add(p.id, p.question);
-    const titles = new Map((Array.isArray(report?.items) ? report.items : []).filter(isObj).map((it) => [it.id, it.title]));
-    for (const r of Array.isArray(today?.review) ? today.review : []) if (isObj(r) && titles.has(r.item)) add(reviewId(r), { text: reviewQuestion(titles.get(r.item)), options: REVIEW_OPTIONS });
+    const items = new Map((Array.isArray(report?.items) ? report.items : []).filter(isObj).map((it) => [it.id, it]));
+    for (const r of Array.isArray(today?.review) ? today.review : []) if (isObj(r) && items.has(r.item)) add(reviewId(r), { text: reviewQuestion(items.get(r.item).title), options: REVIEW_OPTIONS, mark: reviewMark(dir, items.get(r.item)) });
   }
   return out;
+}
+
+// La huella de lo que se tiene delante al dar el visto bueno: lo hecho, lo comprobado, lo que queda y las
+// pantallas de antes y de ahora, por su contenido (una captura rehecha con el mismo nombre es otra).
+const digest = (data) => createHash('sha256').update(data).digest('hex');
+export function reviewMark(dir, item) {
+  const r = isObj(item.resolved) ? item.resolved : {};
+  const image = (rel) => { try { return digest(readFileSync(safeCapture(dir, rel))); } catch { return null; } };
+  const before = todayShot(dir, item.id) || sourcesOf(item)[0];
+  return digest(JSON.stringify([r.done, r.checked, r.remaining ?? null, image(before), (Array.isArray(r.captures) ? r.captures : []).map(image)])).slice(0, 16);
+}
+
+// Por qué una respuesta guardada ya no vale para lo que hay ahora, o null. Lo que cambia después de pedir
+// un cambio no la invalida: es que se está haciendo. Un visto bueno sin huella es de antes de que la hubiera.
+export function staleOf(answer, question) {
+  if (answer.option_text !== null && !question.options.includes(answer.option_text)) return 'option-gone';
+  if (answer.question !== question.text) return 'question-changed';
+  if (question.mark && answer.mark && answer.option === 1 && answer.mark !== question.mark) return 'content-changed';
+  return null;
 }
 
 // Lo que `check` enseña además de los errores: cuánto del patrón tiene cada punto.

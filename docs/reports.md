@@ -47,7 +47,8 @@ the note is passed on, it stays under "Para la revisión"; the ones that were pa
 
 What Claude finishes waits for you in "Por revisar": each piece of work in one line that opens to what was asked, what
 was done, and the screen before and after. "Está bien" or "Hay que cambiar algo"; nothing is pushed until you say it
-is right.
+is right. If what was done, how it was checked or a capture changes after your "Está bien", it comes back to
+"Por revisar" marked "Ha cambiado": a go-ahead is for what you saw.
 
 The pages reload by themselves when Claude changes the data or adds a capture. If you are in the
 middle of writing an answer, they tell you instead of reloading, and what you were writing is still there

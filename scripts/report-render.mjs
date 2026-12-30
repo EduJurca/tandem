@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'no
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chmodSync } from 'node:fs';
-import { KINDS, REVIEW_OPTIONS, STATUSES, STATUS_CHIP, STEP_STATES, isPending, reviewId, reviewQuestion, sourcesOf, stateOf, todayShot } from './report-model.mjs';
+import { KINDS, REVIEW_OPTIONS, STATUSES, STATUS_CHIP, STEP_STATES, isPending, reviewId, reviewMark, reviewQuestion, sourcesOf, stateOf, todayShot } from './report-model.mjs';
 
 const ASSETS = join(dirname(fileURLToPath(import.meta.url)), 'report-assets');
 const CSS = readFileSync(join(ASSETS, 'report.css'), 'utf8');
@@ -442,11 +442,11 @@ const NOTES_BOXES = `<div class="notes-review" data-answered-notes hidden><h3>Tu
 function reviewItem(r, item, dir, answers) {
   const id = reviewId(r);
   return `<article class="to-review folded" id="${esc(id)}"><div class="top"><button type="button" class="fold" aria-expanded="false" aria-label="Abrir o cerrar lo hecho"></button>`
-    + `<header class="head"><span class="tags"><span class="answered" hidden>Contestado</span>${r.thread?.length ? REPLIED : ''}</span>`
+    + `<header class="head"><span class="tags"><span class="answered" hidden>Contestado</span>${r.thread?.length ? REPLIED : ''}<span class="changed-mark" hidden>Ha cambiado</span></span>`
     + `<span class="meta"><span class="grp">${esc(item.group)}</span>${hasN(item.task.n) ? `<span class="n-src">nº ${esc(item.task.n)}</span>` : ''}${r.where ? `<span class="where">${esc(r.where)}</span>` : ''}</span></header>`
     + `<h4>${esc(item.title)}</h4></div>${thread(r, answers)}`
     + `<div class="body">${resolvedBody(item, dir, '')}`
-    + `<form class="verdict" data-id="${esc(id)}" data-asked="${esc(reviewQuestion(item.title))}" autocomplete="off"><p class="verdict-ask">¿Está bien cómo quedó?</p>`
+    + `<form class="verdict" data-id="${esc(id)}" data-asked="${esc(reviewQuestion(item.title))}" data-mark="${reviewMark(dir, item)}" autocomplete="off"><p class="verdict-ask">¿Está bien cómo quedó?</p>`
     + `<div class="verdict-row"><button type="button" class="yes" data-option="1">${REVIEW_OPTIONS[0]}</button><button type="button" class="no" data-option="2">${REVIEW_OPTIONS[1]}</button>`
     + '<button type="button" class="remove" hidden>Quitar la respuesta</button><span class="q-state" role="status"></span></div>'
     + '<div class="why" hidden><label><span>Qué hay que cambiar</span><textarea rows="2" maxlength="4000"></textarea></label><button type="submit">Enviar</button></div></form></div></article>';

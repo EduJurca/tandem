@@ -82,7 +82,8 @@ tidying it up, and name the message in `task.ref`. They recognise their own word
    the last good pages stay.
 7. When the person has answered, `tandem-report answers <name>` → what was answered (option chosen,
    its text, the note) and what still waits. An answer marked `stale` was given to a question you
-   changed afterwards: do not act on it without asking again.
+   changed afterwards (`content-changed`: a go-ahead to work that has changed since): do not act on it
+   without asking again.
 8. When an item is done, add `resolved` to it, with its "now" captures
    (`tandem-report shot <name> <id> <image> --after` prints the path to list). It moves to
    "Resueltos" with the screen before and after. If something remains, say it in
@@ -261,7 +262,11 @@ answers that are saved like any other, under the id `rev-<item>`:
   is nothing to change, say so there too. It goes first in the list and your reply is read without
   opening it.
 
-The go-ahead is for that item as shown. It does not cover what you add later.
+The go-ahead is for that item as shown. It does not cover what you add later: if `done`, `checked`,
+`remaining` or a capture changes after "Está bien", even to fix a typo, the item goes back to "Por revisar"
+marked "Ha cambiado" and `answers` says `stale: "content-changed"`. Do not push it then: wait for the new
+go-ahead. So read the answers right before pushing, and take the line out of `review` before noting anything
+else in its `resolved`.
 
 A step's `status` is `done`, `doing` or `todo` (default). Point ids and item ids share one space.
 A point's `item` is the id of the item the question comes from: under the question the page shows what

@@ -272,8 +272,8 @@ dialog#viewer p{color:#fff;font-size:.85rem;margin:6px 0 0;text-align:center}
 .point .q{margin:0}
 .point .shot{margin:10px 0 0}.point .shot figcaption{font-weight:600;margin:0 0 4px}
 /* Un punto que se ha vuelto a preguntar: lo que dijo la persona y, sangrado, lo que se le contesta. */
-.new-mark{background:#b45309;color:#fff;border-radius:999px;font-size:.74rem;font-weight:700;padding:1px 9px;margin-left:8px;white-space:nowrap}
-:is(.point,.to-review):has(.new-mark:not([hidden])){border-left:5px solid #b45309}
+.new-mark,.changed-mark{background:#b45309;color:#fff;border-radius:999px;font-size:.74rem;font-weight:700;padding:1px 9px;margin-left:8px;white-space:nowrap}
+:is(.point,.to-review):has(:is(.new-mark,.changed-mark):not([hidden])){border-left:5px solid #b45309}
 .thread{grid-column:1/-1;margin:2px 0 8px;display:grid;gap:8px}
 .thread p{margin:0}.thread .who{font-size:.78rem;font-weight:700;color:var(--muted)}
 .thread .you{justify-self:start;max-width:min(100%,900px);background:var(--bg);border-radius:8px;padding:8px 14px}

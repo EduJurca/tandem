@@ -6,7 +6,7 @@ import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './is-main.mjs';
 import { ensureDataDir } from './paths.mjs';
-import { ID_RE, IMAGE_RE, coverage, listReports, loadReport, readJson, readQuestions, reportsRoot, resolveDir } from './report-model.mjs';
+import { ID_RE, IMAGE_RE, coverage, listReports, loadReport, readJson, readQuestions, reportsRoot, resolveDir, staleOf } from './report-model.mjs';
 import { readMessages, updateMessage } from './report-messages.mjs';
 import { DEFAULT_PORT, build, createReportServer, readAnswers } from './report-server.mjs';
 
@@ -126,7 +126,8 @@ function shot(dir, id, image, flags, out) {
   return 0;
 }
 
-// Lo contestado y lo que falta. `stale` avisa de una respuesta dada a una pregunta que ya no es la misma.
+// Lo contestado y lo que falta. `stale` avisa de una respuesta dada a una pregunta que ya no es la misma, o de
+// un visto bueno a algo que ha cambiado después.
 function answers(dir, out) {
   const questions = readQuestions(dir);
   const saved = readAnswers(dir);
@@ -135,10 +136,7 @@ function answers(dir, out) {
   for (const [id, q] of questions) {
     const a = saved[id];
     if (!a) { unanswered.push({ id, question: q.text }); continue; }
-    let stale = null;
-    if (a.option_text !== null && !q.options.includes(a.option_text)) stale = 'option-gone';
-    else if (a.question !== q.text) stale = 'question-changed';
-    answered.push({ id, question: q.text, option: a.option, option_text: a.option_text, text: a.text, date: a.date, stale });
+    answered.push({ id, question: q.text, option: a.option, option_text: a.option_text, text: a.text, date: a.date, stale: staleOf(a, q) });
   }
   const orphans = Object.keys(saved).filter((id) => !questions.has(id));
   out(JSON.stringify({ dir, answered, unanswered, orphans }, null, 2));
