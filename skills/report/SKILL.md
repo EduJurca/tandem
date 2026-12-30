@@ -232,7 +232,7 @@ Each item is a question. `tandem-report check` says what is missing; `today.json
       "certainty": { "answers_it": true, "against_open": false, "read_and_holds": true, "only_interested_or_old": false, "independent_or_origin": true, "why": "…" },
       "against": [{ "ref": "fab-2026", "says": "…", "explained": "…" }], "searched_against": "…", "unverified": ["…"] } ],
   "proposals": { "id": "dec-1", "text": "¿Qué hacemos?", "change_mind": "…",
-    "options": [{ "title": "…", "gain": "…", "cost": "…", "risk": "…", "items": ["p-01"] }, { "title": "…", "gain": "…", "cost": "…", "risk": "…" }] } }
+    "options": [{ "title": "Usarla", "gain": "…", "cost": "…", "risk": "…", "items": ["p-01"] }, { "title": "Buscar otra", "gain": "…", "cost": "…", "risk": "…" }] } }
 ```
 
 - `conclusion`: `pending` (the default), `answered`, `reserved`, `disputed` or `unanswered`. `read`: `whole`, `part` or
@@ -243,6 +243,10 @@ Each item is a question. `tandem-report check` says what is missing; `today.json
   independent source, a repeatable measure or the origin itself (yes: high)?
 - **Look for where the sources contradict each other**, and for whether a figure comes from a draft or leaves out half
   of the table. Run `tandem-report refs` when the answers are written.
+- The person gives a go-ahead to each answer (`rev-<id>`) and picks an option (`proposals.id`); `tandem-report answers`
+  brings both. **"Está bien" here accepts the conclusion and nothing else: it does not authorize a push, nor doing what
+  the option says.** If the answer, its certainty, what goes against it or one of its sources changes afterwards, it
+  comes out as `stale: "content-changed"` and is asked again.
 - A capture never goes alone: beside it goes the phrase (`quote`) or the datum (`result`).
 
 ## `today.json` (optional)

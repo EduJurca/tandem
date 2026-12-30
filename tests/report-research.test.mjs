@@ -84,6 +84,44 @@ process.stdout.write('what `refs` found\n');
   ok('a broken file is as if there were none', /Frase sin comprobar/.test(html()));
 }
 
+process.stdout.write('the go-ahead and the decision\n');
+{
+  const dir = write();
+  const file = join(dir, 'report.json');
+  const edit = (change) => { const r = JSON.parse(readFileSync(file, 'utf8')); change(r); writeFileSync(file, JSON.stringify(r)); };
+  const server = createReportServer(dir, { port: 0 });
+  const { url } = await server.listen();
+  const post = (body) => fetch(new URL('api/answers', url), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const get = async () => (await fetch(new URL('api/answers', url))).json();
+  const form = () => { const html = renderSite(loadReport(dir))['index.html']; const m = html.match(/<form class="verdict" data-id="([^"]*)" data-asked="([^"]*)" data-mark="([^"]*)"/); return { id: m[1], question: m[2].replaceAll('&amp;', '&'), mark: m[3], option: 1, option_text: 'Está bien', text: '' }; };
+  const seen = form();
+  ok('the page offers a go-ahead for the answer, and it is saved', seen.id === 'rev-p-01' && (await post(seen)).status === 200 && !!(await get()).answers['rev-p-01']);
+  const changes = { 'the answer': (r) => { r.items[0].finding += ' Más.'; }, 'its certainty': (r) => { r.items[0].certainty.read_and_holds = false; }, 'what goes against it': (r) => { r.items[0].against = []; }, 'the phrase of a source': (r) => { r.references[0].custom.quote.exact = 'up to 9,000 rows'; }, 'an own measure': (r) => { r.references[1].custom.result = 'otra'; } };
+  let all = true;
+  for (const change of Object.values(changes)) {
+    await post(form());
+    const before = !!(await get()).answers['rev-p-01'];
+    edit(change);
+    const now = await get();
+    all &&= before && !now.answers['rev-p-01'] && !!now.outdated['rev-p-01'];
+  }
+  ok(`it stops counting when any of these changes: ${Object.keys(changes).join(', ')}`, all);
+  ok('and one given to what was there before is not saved', (await post(seen)).status === 409);
+  await post(form());
+  edit((r) => { r.references.push({ id: 'otra', type: 'book', title: 'x', custom: { proof: 'data' } }); r.summary.asks = 'Otra cosa'; });
+  ok('what is not part of the answer does not matter', !!(await get()).answers['rev-p-01']);
+  const choice = { id: 'dec-1', question: '¿Qué hacemos?', option: 2, option_text: 'Buscar otra', text: '' };
+  ok('an option is chosen, and not another one with its number', (await post(choice)).status === 200 && (await post({ ...choice, option: 1 })).status === 409);
+  const out = [];
+  await main(['answers', dir], (l) => out.push(l));
+  const { answered } = JSON.parse(out.join(''));
+  ok('tandem-report answers brings both', answered.map((a) => `${a.id}:${a.option_text}:${a.stale}`).sort().join() === 'dec-1:Buscar otra:null,rev-p-01:Está bien:null');
+  edit((r) => { r.items[0].conclusion = 'pending'; delete r.items[0].finding; });
+  ok('a question without an answer has nothing to approve', !/<form class="verdict"/.test(renderSite(loadReport(dir))['index.html']));
+  await server.close();
+  ok('the id of the decision is not that of a question or of a go-ahead, nor are two options the same', /proposals/.test(errorsOf((r) => { r.proposals.id = 'p-01'; })) && /proposals/.test(errorsOf((r) => { r.proposals.id = 'rev-p-01'; })) && /same title/.test(errorsOf((r) => { r.proposals.options[1].title = r.proposals.options[0].title; })));
+}
+
 process.stdout.write('the command and the server\n');
 {
   const dir = write();

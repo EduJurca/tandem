@@ -2,8 +2,9 @@
 // y opciones) y Bibliografía. Cada cita es un número que abre su fuente: la frase y, si la hay, su captura.
 // Todo lo que viene de los datos pasa por esc(): las frases son texto de webs ajenas.
 
-import { esc, shot } from './report-render.mjs';
-import { CONCLUSIONS, READS, SUMMARY_KEYS, certaintyLevel, checkedReferences, citesOf } from './report-research.mjs';
+import { REVIEW_OPTIONS } from './report-model.mjs';
+import { esc, questionForm, shot } from './report-render.mjs';
+import { CONCLUSIONS, READS, SUMMARY_KEYS, certaintyLevel, checkedReferences, citesOf, hasAnswer, verdictId, verdictMark, verdictQuestion } from './report-research.mjs';
 
 const CHIP = { pending: 'neutral', answered: 'ok', reserved: 'partial', disputed: 'missing', unanswered: 'neutral' };
 const RESULT = { found: ['ok', 'La frase está en la página'], not_found: ['missing', 'La frase no aparece en la página'], unknown: ['partial', 'No se pudo comprobar'] };
@@ -76,7 +77,17 @@ function howChecked(item, refs, checked) {
       count((r) => r.custom.proof === 'measure') && plural(count((r) => r.custom.proof === 'measure'), 'prueba propia', 'pruebas propias')].filter(Boolean).join(', ')].join(' ');
 }
 
-function question(item, n, refs, checked) {
+// El mismo formulario del visto bueno de «Tareas», dentro de la tarjeta: aquí ni se pliega ni se va al contestar.
+function verdict(report, item) {
+  const id = verdictId(item);
+  return `<div class="to-review rs-verdict" id="box-${esc(id)}"><div class="top"><span class="answered" hidden>Contestado</span> <span class="changed-mark" hidden>Ha cambiado</span></div>`
+    + `<form class="verdict" data-id="${esc(id)}" data-asked="${esc(verdictQuestion(item.title))}" data-mark="${verdictMark(report, item)}" autocomplete="off"><p class="verdict-ask">¿Te vale esta respuesta?</p>`
+    + `<div class="verdict-row"><button type="button" class="yes" data-option="1">${REVIEW_OPTIONS[0]}</button><button type="button" class="no" data-option="2">${REVIEW_OPTIONS[1]}</button>`
+    + '<button type="button" class="remove" hidden>Quitar la respuesta</button><span class="q-state" role="status"></span></div>'
+    + '<div class="why" hidden><label><span>Qué hay que cambiar</span><textarea rows="2" maxlength="4000"></textarea></label><button type="submit">Enviar</button></div></form></div>';
+}
+
+function question(report, item, n, refs, checked) {
   const level = certaintyLevel(item.certainty);
   const conclusion = item.conclusion || 'pending';
   const against = item.against || [];
@@ -89,14 +100,15 @@ function question(item, n, refs, checked) {
     + (unverified.length ? `<p><strong>Sin comprobar:</strong></p><ul>${unverified.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>` : '<p>Nada apuntado como sin comprobar.</p>')
     + (item.searched_against ? `<p><strong>Qué se buscó en contra:</strong> ${esc(item.searched_against)}</p>` : '')
     + (item.known ? `<p><strong>Lo que se sabía antes:</strong> ${esc(item.known)}</p>` : '')
-    + (item.certainty?.why ? `<p><strong>Por qué${level ? ` es ${level}` : ''}:</strong> ${esc(item.certainty.why)}</p>` : '') + '</details></article>';
+    + (item.certainty?.why ? `<p><strong>Por qué${level ? ` es ${level}` : ''}:</strong> ${esc(item.certainty.why)}</p>` : '') + `</details>${hasAnswer(item) ? verdict(report, item) : ''}</article>`;
 }
 
-function options(p, titles) {
+function options(p, titles, dir) {
   return `<h2>${esc(p.text)}</h2><div class="rs-options">${p.options.map((o, i) => `<section class="rs-card"><h3>${i + 1}. ${esc(o.title)}${i ? '' : ` ${chip('decide', 'Recomendada')}`}</h3>`
     + `<dl><div><dt>Ganas</dt><dd>${esc(o.gain)}</dd></div><div><dt>Cuesta</dt><dd>${esc(o.cost)}</dd></div><div><dt>Riesgo</dt><dd>${esc(o.risk)}</dd></div></dl>`
     + (o.items?.length ? `<p class="source">Se apoya en: ${o.items.map((id) => `<a href="#${esc(id)}">${esc(titles.get(id))}</a>`).join(' · ')}</p>` : '') + '</section>').join('')}</div>`
-    + (p.change_mind ? `<p><strong>Qué haría cambiar de opinión:</strong> ${esc(p.change_mind)}</p>` : '');
+    + (p.change_mind ? `<p><strong>Qué haría cambiar de opinión:</strong> ${esc(p.change_mind)}</p>` : '')
+    + `<article class="point rs-decision" id="${esc(p.id)}"><span class="answered" hidden>Contestado</span>${questionForm(p.id, { text: p.text, options: p.options.map((o) => o.title) }, dir)}</article>`;
 }
 
 // { index, items }: el cuerpo de cada página.
@@ -106,13 +118,15 @@ export function researchPages({ dir, report }) {
   const checked = checkedReferences(dir, report);
   const inOrder = [...n.keys()].map((id) => refs.get(id)).filter(Boolean);
   const summary = Object.entries(SUMMARY_KEYS).filter(([k]) => report.summary?.[k]).map(([k, label]) => `<div><dt>${label}</dt><dd>${esc(report.summary[k])}</dd></div>`).join('');
+  const toReview = report.items.filter(hasAnswer).map(verdictId);
   const groups = report.groups.map((g) => [g, report.items.filter((it) => it.group === g)]).filter(([, list]) => list.length);
   return {
     index: `<main class="wrap rs"><header class="page-head"><h1>${esc(report.title)}</h1>${report.intro ? `<p class="lead">${esc(report.intro)}</p>` : ''}</header>`
       + (summary ? `<dl class="rs-summary">${summary}</dl>` : '')
       + (inOrder.length ? '<p class="sub">Pulsa un número azul para ver su fuente.</p>' : '')
-      + groups.map(([g, list]) => `<h2>${esc(g)}</h2>${list.map((it) => question(it, n, refs, checked)).join('')}`).join('')
-      + (report.proposals ? options(report.proposals, new Map(report.items.map((it) => [it.id, it.title]))) : '')
+      + (toReview.length ? `<p class="sub">Respuestas por revisar: <strong data-reviews="${esc(toReview.join(' '))}">${toReview.length}</strong></p>` : '')
+      + groups.map(([g, list]) => `<h2>${esc(g)}</h2>${list.map((it) => question(report, it, n, refs, checked)).join('')}`).join('')
+      + (report.proposals ? options(report.proposals, new Map(report.items.map((it) => [it.id, it.title])), dir) : '')
       + inOrder.map((r) => `<dialog class="rs-dialog" id="source-${esc(r.id)}" aria-label="${esc(`Fuente ${n.get(r.id)}`)}"><form method="dialog"><button class="rs-close" aria-label="Cerrar">×</button></form>${source(r, dir, checked, n, 'h3')}</dialog>`).join('') + '</main>',
     items: `<main class="wrap rs"><header class="page-head"><h1>Bibliografía</h1><p class="lead">${plural(inOrder.length, 'fuente', 'fuentes')}, en el orden en que se citan.</p></header>`
       + inOrder.map((r) => `<article class="rs-card" id="ref-${esc(r.id)}">${source(r, dir, checked, n, 'h2')}</article>`).join('') + '</main>',

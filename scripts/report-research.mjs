@@ -37,6 +37,29 @@ export function certaintyLevel(c) {
   return c.independent_or_origin ? 'alta' : 'media';
 }
 
+// Lo que se contesta en la página: el visto bueno de cada respuesta y la decisión final. «Está bien» acepta la
+// conclusión y nada más. Lleva la huella de lo que se tenía delante: si después cambia la respuesta, su certeza,
+// lo que va en contra o una fuente suya, hay que mirarla otra vez.
+export const verdictId = (item) => `rev-${item.id}`;
+export const verdictQuestion = (title) => `¿Te vale la respuesta a «${title}»?`;
+export const hasAnswer = (item) => isStr(item.finding) && item.conclusion !== undefined && item.conclusion !== 'pending';
+export function verdictMark(report, item) {
+  const against = listOf(item.against);
+  const ids = new Set([...citesOf(item.finding), ...against.map((a) => a?.ref)]);
+  const sources = listOf(report.references).filter((r) => isObj(r) && ids.has(r.id)).map((r) => [r.id, quoteMark(r), r.custom?.how ?? null, r.custom?.result ?? null]);
+  return createHash('sha256').update(JSON.stringify([item.title, item.conclusion, item.finding, item.certainty ?? null, against, item.unverified ?? null, sources])).digest('hex').slice(0, 16);
+}
+// Se lee al guardar, sin exigir que el reporte entero valide.
+export function researchQuestions(report, reviewOptions) {
+  const out = new Map();
+  for (const item of listOf(report.items)) {
+    if (isObj(item) && isStr(item.id) && isStr(item.title) && hasAnswer(item)) out.set(verdictId(item), { text: verdictQuestion(item.title), options: reviewOptions, mark: verdictMark(report, item) });
+  }
+  const p = report.proposals;
+  if (isObj(p) && isStr(p.id) && isStr(p.text) && listOf(p.options).length && p.options.every((o) => isStr(o?.title))) out.set(p.id, { text: p.text, options: p.options.map((o) => o.title) });
+  return out;
+}
+
 // id → lo que salió al comprobarla, sólo si la frase y el enlace siguen siendo los mismos.
 export function checkedReferences(dir, report) {
   let rows;
@@ -122,7 +145,9 @@ export function validateResearch(report, issues, { checkImage, unknownKeys }) {
   const p = report.proposals;
   if (p === undefined) return;
   if (!isObj(p) || !isStr(p.text)) { issues.err('proposals', 'text is required: what is to be decided'); return; }
+  need(isStr(p.id) && ITEM_ID_RE.test(p.id) && !p.id.startsWith('rev-') && !seen.has(p.id), 'proposals', 'id is required: lowercase letters, digits and hyphens, not that of a question');
   text(p, ['change_mind'], 'proposals');
+  need(new Set(listOf(p.options).map((o) => o?.title)).size === listOf(p.options).length, 'proposals', 'options: two have the same title');
   need(Array.isArray(p.options) && p.options.length >= 2 && p.options.length <= 4, 'proposals', 'options: from two to four');
   listOf(p.options).forEach((o, i) => {
     const w = `proposals.options[${i}]`;

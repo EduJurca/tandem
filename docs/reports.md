@@ -103,7 +103,9 @@ the options to decide) and **Bibliografía**. A number opens its source: the exa
 - Every source has a `proof`: `quote` (a phrase), `data` (a table, a count) or `measure` (your own test).
 - The certainty of an answer (high, medium, low) is worked out from five yes/no questions; nobody writes it.
 - What goes against an answer is shown next to it, with why it does not change it.
-- For now it is read-only: it has no go-ahead and the options are not answered on the page.
+- You say "Está bien" or "Hay que cambiar algo" to each answer, and pick one of the options at the end. "Está bien"
+  accepts the conclusion: it does not authorize anything else. If the answer or one of its sources changes afterwards,
+  you are asked again.
 
 The format is in the [`report` skill](../skills/report/SKILL.md).
 

@@ -42,7 +42,7 @@ export function shot(dir, rel, alt, { cls = '', caption = '' } = {}) {
 
 // Ninguna opción viene marcada; la primera es la recomendada y lo dice. Lo ya contestado lo pone
 // el guion de la página, que lo lee del servidor.
-function questionForm(id, q, dir) {
+export function questionForm(id, q, dir) {
   const options = q.options.map((text, i) => `<label class="opt"><input type="radio" name="opt-${esc(id)}" value="${i + 1}" data-text="${esc(text)}">`
     + `<span>${esc(text)}${i === 0 ? ' <span class="rec">(recomendada)</span>' : ''}</span></label>`).join('');
   return `<form class="q" data-id="${esc(id)}" data-asked="${esc(q.text)}" autocomplete="off"><p class="q-label">Pregunta</p>`
@@ -515,9 +515,9 @@ export const NOW_PARTS = [['decide', 'Para decidir'], ['review', 'Por revisar'],
 // La barra de arriba, con el apartado actual marcado y cuántas preguntas de hoy faltan por contestar.
 function menu(current, today, report) {
   const research = isResearch(report);
-  const ids = research ? [] : [...today.points, ...itemQuestions(report)].map((p) => p.id);
+  const ids = research ? (report.proposals ? [report.proposals.id] : []) : [...today.points, ...itemQuestions(report)].map((p) => p.id);
   const links = (research ? RESEARCH_SECTIONS : SECTIONS).map(([key, file, label]) => `<a href="${file}"${key === current ? ' aria-current="page"' : ''}>${esc(label)}`
-    + (key === 'now' ? `<span class="badge" data-unanswered title="Preguntas sin contestar"${ids.length ? '' : ' hidden'}>${ids.length}</span>` : '')
+    + (key === (research ? 'index' : 'now') ? `<span class="badge" data-unanswered title="Preguntas sin contestar"${ids.length ? '' : ' hidden'}>${ids.length}</span>` : '')
     + '</a>').join('');
   return `<nav class="menu" aria-label="Apartados" data-questions="${esc(ids.join(' '))}"><div class="wrap"><a class="brand" href="index.html" title="Ir a Inicio">TANDEM REPORTES</a>${links}</div></nav>`;
 }

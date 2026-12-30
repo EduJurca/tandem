@@ -406,7 +406,8 @@
   // se va al recargar. Los dos esperan en «Decidido».
   var verdicts = [].slice.call(document.querySelectorAll('form.verdict'));
   function foldReview(box, yes) {
-    box.classList.toggle('folded', yes); box.querySelector('.fold').setAttribute('aria-expanded', yes ? 'false' : 'true');
+    var fold = box.querySelector('.fold'); if (!fold) return;  // en una investigación la respuesta no se pliega
+    box.classList.toggle('folded', yes); fold.setAttribute('aria-expanded', yes ? 'false' : 'true');
   }
   function fillVerdict(form, keepText) {
     var a = saved[form.dataset.id], old = !a && outdated[form.dataset.id], box = form.closest('.to-review'), area = form.querySelector('textarea');

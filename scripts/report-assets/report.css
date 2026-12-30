@@ -392,3 +392,6 @@ li:has(>.say:not([hidden])){position:relative;padding-right:14rem;min-height:54p
 .rs-dialog{border:0;border-radius:12px;padding:20px 24px;width:min(860px,94vw);max-height:90vh;overflow:auto;color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}.rs-dialog::backdrop{background:rgba(0,0,0,.45)}
 .rs-close{position:absolute;right:12px;top:12px;width:36px;height:36px;border:0;border-radius:8px;background:var(--box);font:inherit;font-size:1.3rem;line-height:1;cursor:pointer}
 @media(max-width:560px){.rs-summary div{grid-template-columns:1fr;gap:2px}.rs-card{padding:14px}}
+.rs-verdict{margin:14px 0 0;padding:0;border:0;background:none;font-size:1rem}.rs-verdict .verdict{margin:0}.rs-verdict:has(.changed-mark:not([hidden])){padding-left:12px}
+.rs-verdict .top{cursor:default;margin:0 0 6px}.rs-verdict .top:not(:has(>:not([hidden]))){display:none}
+.point.rs-decision{display:block;margin-top:20px}.rs-decision>.answered{display:inline-block;margin:0 0 8px}.rs-decision>.answered[hidden]{display:none}

@@ -16,7 +16,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { dataDir } from './paths.mjs';
 import { localIso } from './report-messages.mjs';
-import { isResearch, validateResearch } from './report-research.mjs';
+import { isResearch, researchQuestions, validateResearch } from './report-research.mjs';
 
 // kind = qué concluyó la verificación contra el código (o que no la hubo).
 export const KINDS = {
@@ -449,6 +449,7 @@ export function readQuestions(dir) {
   const out = new Map();
   const add = (id, q) => { if (isStr(id) && isObj(q) && isStr(q.text) && isStrList(q.options)) out.set(id, { text: q.text, options: q.options, ...(q.mark && { mark: q.mark }) }); };
   const report = readJson(join(dir, 'report.json'));
+  if (isResearch(report)) return researchQuestions(report, REVIEW_OPTIONS);
   for (const item of Array.isArray(report?.items) ? report.items : []) if (isObj(item)) add(item.id, item.question);
   const todayFile = join(dir, 'today.json');
   if (existsSync(todayFile)) {
