@@ -2,12 +2,13 @@
 // report.mjs — tandem-report: crea, valida, genera y sirve reportes (ver skills/report/SKILL.md).
 
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, extname, join } from 'node:path';
+import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './is-main.mjs';
 import { ensureDataDir } from './paths.mjs';
 import { ID_RE, IMAGE_RE, coverage, listReports, loadReport, readJson, readQuestions, reportsRoot, resolveDir, staleOf } from './report-model.mjs';
 import { readMessages, updateMessage } from './report-messages.mjs';
+import { checkReferences, printReferences, readReferences } from './report-refs.mjs';
 import { DEFAULT_PORT, build, createReportServer, readAnswers } from './report-server.mjs';
 
 const USAGE = `tandem-report <command> [report] [options]
@@ -24,6 +25,8 @@ const USAGE = `tandem-report <command> [report] [options]
                                      wait to be passed on (--all: every note; --wait: stay until one waits)
   message <report> <id> [--status delivered|done] [--reply <text>]
                                      mark a note as passed on to its agent or done, and answer it
+  refs <report | file.json>          open the link of each reference and look for its quoted phrase:
+                                     found, not_found, unknown or nothing_to_search (refs-check.json)
   mark-script                        print the path of the script that marks a screen before its capture
   list                               the reports in the data dir
   path <name>                        print a report's folder
@@ -163,6 +166,13 @@ function message(dir, id, flags, out) {
   return 0;
 }
 
+async function refs(target, out) {
+  const file = target?.endsWith('.json') ? resolve(target) : join(resolveDir(target), 'report.json');
+  const list = readReferences(file);
+  printReferences(await checkReferences(file), list, out);
+  return 0;
+}
+
 export async function main(argv, out = (line) => process.stdout.write(`${line}\n`)) {
   const [command, ...args] = argv;
   if (!command || command === 'help' || command === '--help' || command === '-h') { out(USAGE); return command ? 0 : 2; }
@@ -176,6 +186,7 @@ export async function main(argv, out = (line) => process.stdout.write(`${line}\n
     case 'answers': return answers(resolveDir(rest[0]), out);
     case 'messages': return messages(resolveDir(rest[0]), flags, out);
     case 'message': return message(resolveDir(rest[0]), rest[1], flags, out);
+    case 'refs': return refs(rest[0], out);
     case 'path': out(resolveDir(rest[0])); return 0;
     case 'mark-script': out(join(dirname(fileURLToPath(import.meta.url)), 'report-assets', 'mark.js')); return 0;
     case 'list': {
