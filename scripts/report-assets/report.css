@@ -80,6 +80,8 @@ table.summary{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.
 .filters #clear:hover,.filters .folds button:hover{color:var(--ink)}
 .filters button:focus-visible,.filters select:focus-visible,.filters input:focus-visible,.zoom:focus-visible,summary:focus-visible,.q button:focus-visible,.progress button:focus-visible,.cell:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 #count{font-size:.85rem;color:var(--muted);margin:0}
+/* Con el aviso puesto queda sitio debajo: si no, en la última pregunta tapa «Guardar» y lo que dice. */
+body:has(>.live-notice){padding-bottom:84px}
 .live-notice{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:20;font:inherit;font-size:.9rem;font-weight:600;padding:10px 18px;border-radius:8px;border:1px solid var(--partial-fg);background:var(--partial-bg);color:var(--partial-fg);cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)}
 
 /* Cada sección de «Resumen» lleva su cabecera: una banda de borde a borde con el título, cuántas hay y qué son,

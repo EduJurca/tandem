@@ -389,7 +389,8 @@
       var m = checked(form), text = form.querySelector('textarea').value.trim();
       if (!m && !text) { say(form, 'Marca una opción o escribe algo antes de guardar.', 'bad'); return; }
       say(form, 'Guardando…', '');
-      request('POST', API, { id: id, option: m ? Number(m.value) : null, text: text }).then(function (d) {
+      // Con la pregunta y la opción tal como se ven aquí: si los datos ya dicen otra cosa, no se guarda.
+      request('POST', API, { id: id, question: form.dataset.asked, option: m ? Number(m.value) : null, option_text: m ? m.dataset.text : null, text: text }).then(function (d) {
         saved[id] = d.answer; answeredHere[id] = true; fill(form); hideAnswered(); countAnswers(); paint();
       }).catch(function (err) { say(form, err.message || 'No se ha podido guardar.', 'bad'); });
     });
@@ -425,7 +426,7 @@
     var id = form.dataset.id, box = form.closest('.to-review'), why = form.querySelector('.why'), area = form.querySelector('textarea');
     function send(option, text) {
       say(form, 'Guardando…', '');
-      request('POST', API, { id: id, option: option, text: text }).then(function (d) {
+      request('POST', API, { id: id, question: form.dataset.asked, option: option, option_text: form.querySelector('[data-option="' + option + '"]').textContent, text: text }).then(function (d) {
         saved[id] = d.answer; answeredHere[id] = option !== 1; fillVerdict(form); foldReview(box, true); hideAnswered(); countAnswers();
       }).catch(function (err) { say(form, err.message || 'No se ha podido guardar.', 'bad'); });
     }
@@ -490,6 +491,35 @@
     document.querySelectorAll('[data-nothing-decided]').forEach(function (p) { p.hidden = waiting.length > 0; });
     document.querySelectorAll('[data-decided-count]').forEach(function (s) { s.textContent = Number(s.dataset.lines) + waiting.length; });
   }
+  // Lo que se está escribiendo cruza la recarga: se apunta antes y se vuelve a poner después, sin guardarlo.
+  var writingKey = 'report-writing-' + page;
+  function keepWriting() {
+    var list = forms.filter(changed).map(function (f) {
+      var m = checked(f);
+      return { id: f.dataset.id, question: f.dataset.asked, option_text: m ? m.dataset.text : null, text: f.querySelector('textarea').value };
+    }).concat(verdicts.filter(writingVerdict).map(function (f) { return { id: f.dataset.id, text: f.querySelector('textarea').value }; }));
+    if (list.length) sessionStorage.setItem(writingKey, JSON.stringify(list));
+  }
+  function restoreWriting() {
+    var list = JSON.parse(sessionStorage.getItem(writingKey) || '[]'), gone = [];
+    sessionStorage.removeItem(writingKey);
+    list.forEach(function (w) {
+      var form = forms.concat(verdicts).filter(function (f) { return f.dataset.id === w.id; })[0];
+      if (!form) { if (w.text.trim()) gone.push('«' + w.text.trim() + '»'); return; }
+      answeredHere[w.id] = true;  // a la vista, aunque ya estuviera contestada
+      form.querySelector('textarea').value = w.text;
+      if (verdicts.indexOf(form) >= 0) { form.querySelector('.why').hidden = false; foldReview(form.closest('.to-review'), false); say(form, 'Sin enviar.', 'pending'); return; }
+      // La opción vuelve por su texto, esté donde esté. Si la pregunta es otra o esa opción ya no está, se
+      // pide otra vez: un «Sí» a lo de antes no vale para lo de ahora.
+      var same = form.dataset.asked === w.question, lost = !!w.option_text;
+      form.querySelectorAll('input[type=radio]').forEach(function (i) {
+        i.checked = same && i.dataset.text === w.option_text; if (i.checked) lost = false;
+      });
+      collapse(form, false);
+      say(form, lost ? 'La pregunta ha cambiado: marca otra vez la opción.' : 'Cambios sin guardar.', lost ? 'bad' : 'pending');
+    });
+    if (gone.length) showNotice('La pregunta que estabas contestando ya no está. Habías escrito ' + gone.join(' y ') + '. Pulsa para cerrar.', function () { notice.remove(); notice = null; });
+  }
   // Lo guardado en otra pestaña se trae sin pisar lo que se está escribiendo aquí.
   function load(keepTouched) {
     var touched = keepTouched ? forms.filter(changed) : [];
@@ -497,6 +527,7 @@
       saved = d.answers || {};
       forms.forEach(function (f) { if (touched.indexOf(f) < 0) fill(f); });
       verdicts.forEach(function (f) { fillVerdict(f, keepTouched && writingVerdict(f)); });
+      if (!keepTouched) restoreWriting();
       hideAnswered(); countAnswers(); paint();
       // Al entrar sin decir a qué parte y sin nada que contestar, se abre lo que haya por revisar o, si no
       // hay, «En marcha».
@@ -529,13 +560,13 @@
   var scrollKey = 'report-scroll-' + page, seen = null, notice = null;
   var y = sessionStorage.getItem(scrollKey);
   if (y !== null) { sessionStorage.removeItem(scrollKey); window.addEventListener('load', function () { window.scrollTo(0, +y); }); }
-  function reload() { sessionStorage.setItem(scrollKey, String(window.scrollY)); location.reload(); }
-  function warnChanged() {
-    if (notice) return;
+  function reload() { keepWriting(); sessionStorage.setItem(scrollKey, String(window.scrollY)); location.reload(); }
+  function showNotice(text, onClick) {
+    if (notice) notice.remove();
     notice = document.createElement('button'); notice.type = 'button'; notice.className = 'live-notice';
-    notice.textContent = 'Hay cambios en la página. Guarda lo que estás escribiendo y pulsa aquí para verlos.';
-    notice.addEventListener('click', reload); document.body.appendChild(notice);
+    notice.textContent = text; notice.addEventListener('click', onClick); document.body.appendChild(notice);
   }
+  function warnChanged() { showNotice('Hay cambios en la página. Pulsa aquí para verlos: lo que estás escribiendo no se pierde.', reload); }
   function showError(message) {
     var p = document.getElementById('data-error');
     p.hidden = !message;

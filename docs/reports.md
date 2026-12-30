@@ -50,7 +50,9 @@ was done, and the screen before and after. "Está bien" or "Hay que cambiar algo
 is right.
 
 The pages reload by themselves when Claude changes the data or adds a capture. If you are in the
-middle of writing an answer, they tell you instead of reloading. The interface is in Spanish for now.
+middle of writing an answer, they tell you instead of reloading, and what you were writing is still there
+when you look at the changes. An answer is only saved for the question and the option you had in front of
+you: if they have changed meanwhile, nothing is saved and the page says so. The interface is in Spanish for now.
 
 ## Where it lives
 

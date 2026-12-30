@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'no
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chmodSync } from 'node:fs';
-import { KINDS, REVIEW_OPTIONS, STATUSES, STATUS_CHIP, STEP_STATES, isPending, reviewId, sourcesOf, stateOf, todayShot } from './report-model.mjs';
+import { KINDS, REVIEW_OPTIONS, STATUSES, STATUS_CHIP, STEP_STATES, isPending, reviewId, reviewQuestion, sourcesOf, stateOf, todayShot } from './report-model.mjs';
 
 const ASSETS = join(dirname(fileURLToPath(import.meta.url)), 'report-assets');
 const CSS = readFileSync(join(ASSETS, 'report.css'), 'utf8');
@@ -40,7 +40,7 @@ function shot(dir, rel, alt, { cls = '', caption = '' } = {}) {
 function questionForm(id, q, dir) {
   const options = q.options.map((text, i) => `<label class="opt"><input type="radio" name="opt-${esc(id)}" value="${i + 1}" data-text="${esc(text)}">`
     + `<span>${esc(text)}${i === 0 ? ' <span class="rec">(recomendada)</span>' : ''}</span></label>`).join('');
-  return `<form class="q" data-id="${esc(id)}" autocomplete="off"><p class="q-label">Pregunta</p>`
+  return `<form class="q" data-id="${esc(id)}" data-asked="${esc(q.text)}" autocomplete="off"><p class="q-label">Pregunta</p>`
     + (q.context ? `<p class="q-context">${esc(q.context)}</p>` : '')
     + (q.image ? shot(dir, q.image, 'Lo que se pregunta, en la pantalla') : '')
     + `<p class="q-text" id="q_${esc(id)}">${esc(q.text)}</p>`
@@ -446,7 +446,7 @@ function reviewItem(r, item, dir, answers) {
     + `<span class="meta"><span class="grp">${esc(item.group)}</span>${hasN(item.task.n) ? `<span class="n-src">nº ${esc(item.task.n)}</span>` : ''}${r.where ? `<span class="where">${esc(r.where)}</span>` : ''}</span></header>`
     + `<h4>${esc(item.title)}</h4></div>${thread(r, answers)}`
     + `<div class="body">${resolvedBody(item, dir, '')}`
-    + `<form class="verdict" data-id="${esc(id)}" autocomplete="off"><p class="verdict-ask">¿Está bien cómo quedó?</p>`
+    + `<form class="verdict" data-id="${esc(id)}" data-asked="${esc(reviewQuestion(item.title))}" autocomplete="off"><p class="verdict-ask">¿Está bien cómo quedó?</p>`
     + `<div class="verdict-row"><button type="button" class="yes" data-option="1">${REVIEW_OPTIONS[0]}</button><button type="button" class="no" data-option="2">${REVIEW_OPTIONS[1]}</button>`
     + '<button type="button" class="remove" hidden>Quitar la respuesta</button><span class="q-state" role="status"></span></div>'
     + '<div class="why" hidden><label><span>Qué hay que cambiar</span><textarea rows="2" maxlength="4000"></textarea></label><button type="submit">Enviar</button></div></form></div></article>';
