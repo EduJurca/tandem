@@ -65,7 +65,7 @@ you: if they have changed meanwhile, nothing is saved and the page says so. The 
 | `today.json` | Optional: blocker, plan, points to decide, in progress, decided, parked |
 | `captures/` | The images; `captures/<id>.png` is how the item looks today |
 | `answers.json` | What you answered on the page |
-| `messages.json` | The notes you wrote to the working agents, with what became of each |
+| `messages.json` | The notes you wrote to the working agents, with what became of each. The page and the command take turns to write it (`messages.json.lock`, there only for an instant); a turn left by a program that died is released after 3 seconds |
 | `site/` | The generated pages |
 
 Captures of a real application show real people's data, which is why a report is kept in tandem's data
