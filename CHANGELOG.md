@@ -17,6 +17,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/); semantic versio
   "Tareas › En marcha" lists the Claude Code agents working in the report's project, and you can write to one from
   there: the note is stored in `messages.json` and the session that launched the agent passes it on
   (`tandem-report messages`, `tandem-report message`).
+- **Research reports** (`"type": "research"` in `report.json`). Questions with their answer, their certainty and what goes
+  against them; every citation opens its source, with the exact phrase and its capture. Two pages, Inicio and
+  Bibliografía. Each answer takes a go-ahead, asked again if it changes, and the options are answered on the page.
 - **Checking quotes** (`tandem-report refs <report | file.json>`). Opens the link of each reference and looks for the
   phrase it quotes: `found`, `not_found`, `unknown` or `nothing_to_search`, written to `refs-check.json`. A phrase that
   only looks like the one quoted is shown, never taken as found. No dependencies; PDFs need `pdftotext` (poppler).

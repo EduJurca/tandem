@@ -406,7 +406,8 @@
   // se va al recargar. Los dos esperan en «Decidido».
   var verdicts = [].slice.call(document.querySelectorAll('form.verdict'));
   function foldReview(box, yes) {
-    box.classList.toggle('folded', yes); box.querySelector('.fold').setAttribute('aria-expanded', yes ? 'false' : 'true');
+    var fold = box.querySelector('.fold'); if (!fold) return;  // en una investigación la respuesta no se pliega
+    box.classList.toggle('folded', yes); fold.setAttribute('aria-expanded', yes ? 'false' : 'true');
   }
   function fillVerdict(form, keepText) {
     var a = saved[form.dataset.id], old = !a && outdated[form.dataset.id], box = form.closest('.to-review'), area = form.querySelector('textarea');
@@ -557,6 +558,12 @@
     viewer.showModal();
   });
   viewer.addEventListener('click', function () { viewer.close(); });
+
+  // ----- Las fuentes de una investigación: cada número abre la suya. Se cierra también pulsando fuera.
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('.rs-cite'), d = b && document.getElementById('source-' + b.dataset.source);
+    if (d) { d.showModal(); d.scrollTop = 0; } else if (ev.target.classList.contains('rs-dialog')) ev.target.close();
+  });
 
   // ----- Al día sin recargar a mano: cada 2 s pregunta al servidor si la página o las respuestas
   // han cambiado. Si cambió la página, recarga en el mismo sitio; con algo escrito sin guardar, avisa.

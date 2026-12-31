@@ -94,6 +94,21 @@ The format of the two data files and the rules for writing them are in the
 [`report` skill](../skills/report/SKILL.md); there is a made-up example in
 [`examples/report/`](../examples/report/).
 
+## Research reports
+
+With `"type": "research"` in `report.json`, each item is a question with its answer, and each sentence of the
+answer carries its source beside it, as `[@key]`. There are two pages: **Inicio** (the summary, the questions and
+the options to decide) and **Bibliografía**. A number opens its source: the exact phrase and its capture.
+
+- Every source has a `proof`: `quote` (a phrase), `data` (a table, a count) or `measure` (your own test).
+- The certainty of an answer (high, medium, low) is worked out from five yes/no questions; nobody writes it.
+- What goes against an answer is shown next to it, with why it does not change it.
+- You say "Está bien" or "Hay que cambiar algo" to each answer, and pick one of the options at the end. "Está bien"
+  accepts the conclusion: it does not authorize anything else. If the answer or one of its sources changes afterwards,
+  you are asked again.
+
+The format is in the [`report` skill](../skills/report/SKILL.md).
+
 ## Checking quotes
 
 `tandem-report refs` opens the link of every reference and looks for the phrase it quotes. The references are

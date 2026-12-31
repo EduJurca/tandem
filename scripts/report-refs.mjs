@@ -11,7 +11,6 @@
 // (`lookup`), así que un nombre que cambie de dirección entre medias no cuela. No se manda nada de la persona.
 
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { lookup as dnsLookup } from 'node:dns';
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -21,10 +20,10 @@ import { dirname, join } from 'node:path';
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import { readJson } from './report-model.mjs';
 import { localIso } from './report-messages.mjs';
+import { REF_ID_RE, quoteMark } from './report-research.mjs';
 import { findQuote, normalize, readings, wordCount } from './quote-search.mjs';
 
 export const RESULTS = ['found', 'not_found', 'unknown', 'nothing_to_search'];
-const REF_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;  // da nombre a un fichero
 const USER_AGENT = 'Mozilla/5.0 (compatible; tandem-report refs)';
 const MAX_BYTES = 25 * 1024 * 1024;
 const MAX_HOPS = 8;
@@ -163,12 +162,6 @@ async function readPage(address, options) {
   const text = decodeBody(res.body, type);
   return { ...base, readings: readings(text, /html/.test(type) || /<(?:!doctype html|html|body)\b/i.test(text.slice(0, 4096)) ? 'html' : 'text') };
 }
-
-// La huella de lo que se comprobó: si cambian el enlace o la frase, ese resultado deja de valer.
-export const quoteMark = (ref) => {
-  const q = isObj(ref.custom?.quote) ? ref.custom.quote : {};
-  return createHash('sha256').update(JSON.stringify([ref.URL ?? null, q.exact ?? null, q.prefix ?? null, q.suffix ?? null])).digest('hex').slice(0, 16);
-};
 
 const kindOf = (ref) => ref.custom?.proof ?? (isStr(ref.custom?.quote?.exact) ? 'quote' : 'data');
 
