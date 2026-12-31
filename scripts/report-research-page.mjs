@@ -91,7 +91,7 @@ function howChecked(item, refs, checked, judged) {
 // El mismo formulario del visto bueno de «Tareas», dentro de la tarjeta: aquí ni se pliega ni se va al contestar.
 function verdict(report, item) {
   const id = verdictId(item);
-  return `<div class="to-review rs-verdict" id="box-${esc(id)}"><div class="top"><span class="answered" hidden>Contestado</span> <span class="changed-mark" hidden>Ha cambiado</span></div>`
+  return `<div class="to-review rs-verdict" id="box-${esc(id)}"><div class="top"><span class="answered" hidden>Ya la has revisado</span> <span class="changed-mark" hidden>Ha cambiado</span></div>`
     + `<form class="verdict" data-id="${esc(id)}" data-asked="${esc(verdictQuestion(item.title))}" data-mark="${verdictMark(report, item)}" autocomplete="off"><p class="verdict-ask">¿Te vale esta respuesta?</p>`
     + `<div class="verdict-row"><button type="button" class="yes" data-option="1">${REVIEW_OPTIONS[0]}</button><button type="button" class="no" data-option="2">${REVIEW_OPTIONS[1]}</button>`
     + '<button type="button" class="remove" hidden>Quitar la respuesta</button><span class="q-state" role="status"></span></div>'
@@ -159,7 +159,7 @@ export function researchPages({ dir, report }) {
       + (summary ? `<dl class="rs-summary">${summary}</dl>` : '')
       + closing(state, titles, n)
       + (inOrder.length ? '<p class="sub">Pulsa un número azul para ver su fuente.</p>' : '')
-      + (toReview.length ? `<p class="sub">Respuestas por revisar: <strong data-reviews="${esc(toReview.join(' '))}">${toReview.length}</strong></p>` : '')
+      + (toReview.length ? `<p class="sub">Respuestas por revisar: <strong data-reviews="${esc(toReview.join(' '))}">${toReview.length}</strong> <a data-next-review="${esc(toReview.join(' '))}" href="#box-${esc(toReview[0])}">Ir a la que falta</a></p>` : '')
       + groups.map(([g, list]) => `<h2>${esc(g)}</h2>${list.map((it) => question(report, it, n, refs, checked, state.judged)).join('')}`).join('')
       + (report.proposals ? options(report.proposals, titles, dir) : '')
       + inOrder.map((r) => `<dialog class="rs-dialog" id="source-${esc(r.id)}" aria-label="${esc(`Fuente ${n.get(r.id)}`)}"><form method="dialog"><button class="rs-close" aria-label="Cerrar">×</button></form>${show(r, 'h3')}</dialog>`).join('') + '</main>',
