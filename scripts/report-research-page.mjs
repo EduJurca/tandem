@@ -2,10 +2,12 @@
 // y opciones) y Bibliografía. Cada cita es un número que abre su fuente: la frase y, si la hay, su captura.
 // Todo lo que viene de los datos pasa por esc(): las frases son texto de webs ajenas.
 
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { MISSING, VERDICTS, closeState } from './report-close.mjs';
 import { REVIEW_OPTIONS, STATUS_CHIP } from './report-model.mjs';
 import { esc, questionForm, shot } from './report-render.mjs';
-import { CONCLUSIONS, READS, SUMMARY_KEYS, certaintyLevel, checkedReferences, citesOf, hasAnswer, verdictId, verdictMark, verdictQuestion } from './report-research.mjs';
+import { CONCLUSIONS, READS, SUMMARY_KEYS, captureName, certaintyLevel, checkedReferences, citesOf, hasAnswer, verdictId, verdictMark, verdictQuestion } from './report-research.mjs';
 
 const CHIP = { pending: 'neutral', reserved: 'partial', disputed: 'missing', unanswered: 'neutral' };
 const RESULT = { found: ['ok', 'La frase está en la página'], not_found: ['missing', 'La frase no aparece en la página'], unknown: ['partial', 'No se pudo comprobar'] };
@@ -60,6 +62,7 @@ function source(ref, dir, checked, n, tag, said) {
   const c = ref.custom;
   const q = c.quote;
   const row = checked.get(ref.id);
+  const capture = c.capture || (existsSync(join(dir, captureName(ref))) ? captureName(ref) : null);
   const result = c.proof === 'quote' ? (row && RESULT[row.result]) || ['neutral', 'Frase sin comprobar'] : null;
   const meta = [c.proof === 'measure' ? 'Prueba propia' : authorsOf(ref), dateOf(ref.issued), READS[c.read], c.interested ? 'parte interesada' : '', ref.accessed ? `consultada el ${dateOf(ref.accessed)}` : ''].filter(Boolean).join(' · ');
   return `<${tag} class="rs-source-title"><span class="rs-n">${n.get(ref.id)}</span> ${esc(ref.title)}</${tag}><p class="source">${esc(meta)}</p>`
@@ -69,7 +72,7 @@ function source(ref, dir, checked, n, tag, said) {
     + (q?.where ? `<p class="source">Dónde: ${esc(q.where)}</p>` : '')
     + (c.how ? `<p><strong>Qué se hizo:</strong> ${esc(c.how)}</p>` : '') + (c.result ? `<p><strong>Qué salió:</strong> ${esc(c.result)}</p>` : '') + said
     + (ref.URL ? `<p><a href="${esc(linkTo(ref))}" target="_blank" rel="noopener noreferrer">Abrir la página</a>${q?.exact ? ' <span class="source">Si no marca la frase, búscala en ella.</span>' : ''}</p>` : '')
-    + (c.capture ? shot(dir, c.capture, `Captura de ${ref.title}`) : '');
+    + (capture ? shot(dir, capture, `Captura de ${ref.title}`) : '');
 }
 
 // De dónde sale la respuesta, contado por el programa y no por quien la escribe.

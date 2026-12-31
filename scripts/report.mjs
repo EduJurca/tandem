@@ -9,6 +9,7 @@ import { ensureDataDir } from './paths.mjs';
 import { ID_RE, IMAGE_RE, coverage, listReports, loadReport, readJson, readQuestions, reportsRoot, resolveDir, staleOf } from './report-model.mjs';
 import { readMessages, updateMessage } from './report-messages.mjs';
 import { checkReferences, printReferences, readReferences } from './report-refs.mjs';
+import { captureQuotes } from './report-captures.mjs';
 import { MISSING, close, closeState, judge, toJudge } from './report-close.mjs';
 import { checkedReferences, isResearch } from './report-research.mjs';
 import { DEFAULT_PORT, build, createReportServer, readAnswers } from './report-server.mjs';
@@ -29,6 +30,8 @@ const USAGE = `tandem-report <command> [report] [options]
                                      mark a note as passed on to its agent or done, and answer it
   refs <report | file.json>          open the link of each reference and look for its quoted phrase:
                                      found, not_found, unknown or nothing_to_search (refs-check.json)
+  captures <report> [--again]        research: open the page of each quoted phrase in a separate browser, mark the
+                                     phrase and file its capture (--again: also those that have one)
   judge <report>                     research: print, as JSON, the claims whose source is still to be judged
   judge <report> <question> <reference> holds|partly|no [--opened] --why <text>
                                      research: does that source hold the answer? (--opened: the page itself was
@@ -47,7 +50,7 @@ function parseArgs(argv) {
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--after' || a === '--all' || a === '--wait' || a === '--opened') flags[a.slice(2)] = true;
+    if (a === '--after' || a === '--all' || a === '--wait' || a === '--opened' || a === '--again') flags[a.slice(2)] = true;
     else if (a === '--title' || a === '--port' || a === '--status' || a === '--reply' || a === '--why') {
       if (argv[i + 1] === undefined) throw new UsageError(`${a} needs a value`);
       flags[a.slice(2)] = argv[++i];
@@ -195,6 +198,14 @@ function research(dir, out) {
   return loaded.report;
 }
 
+async function captures(dir, flags, out) {
+  const report = research(dir, out);
+  if (!report) return 1;
+  const { captured, kept, missing } = await captureQuotes(dir, report.references, { again: flags.again, onDone: (id, what, why) => { if (what !== 'kept') out(`${what === 'captured' ? 'captured' : 'missing '}  ${id}${why ? ` — ${why}` : ''}`); } });
+  out(`captures: ${captured.length} taken · ${kept.length} already there · ${missing.length} missing${missing.length ? ': take them by hand with tandem\'s browser and name them in custom.capture, or leave them without' : ''}`);
+  return 0;
+}
+
 function judgeCommand(dir, [item, ref, verdict], flags, out) {
   if (item === undefined) {
     const report = research(dir, out);
@@ -233,6 +244,7 @@ export async function main(argv, out = (line) => process.stdout.write(`${line}\n
     case 'messages': return messages(resolveDir(rest[0]), flags, out);
     case 'message': return message(resolveDir(rest[0]), rest[1], flags, out);
     case 'refs': return refs(rest[0], out);
+    case 'captures': return captures(resolveDir(rest[0]), flags, out);
     case 'judge': return judgeCommand(resolveDir(rest[0]), rest.slice(1), flags, out);
     case 'close': return closeCommand(resolveDir(rest[0]), out);
     case 'path': out(resolveDir(rest[0])); return 0;

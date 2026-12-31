@@ -49,7 +49,7 @@ export function isPublicAddress(address) {
 class PageError extends Error {}
 const NOT_PUBLIC = 'the address is not on the public internet, so it is not opened';
 
-function publicLookup(allowed) {
+export function publicLookup(allowed) {
   return (host, options, done) => dnsLookup(host, { ...options, all: true }, (e, list) => {
     if (e) { done(e); return; }
     const good = list.filter((a) => allowed(a.address));
@@ -59,7 +59,7 @@ function publicLookup(allowed) {
   });
 }
 
-function safeUrl(text, allowed) {
+export function safeUrl(text, allowed) {
   let url;
   try { url = new URL(text); } catch { throw new PageError('the address is not valid'); }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new PageError('only http and https are opened');

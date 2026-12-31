@@ -247,6 +247,11 @@ Each item is a question. `tandem-report check` says what is missing; `today.json
   brings both. **"Está bien" here accepts the conclusion and nothing else: it does not authorize a push, nor doing what
   the option says.** If the answer, its certainty, what goes against it or one of its sources changes afterwards, it
   comes out as `stale: "content-changed"` and is asked again.
+- **The captures, with one command**: `tandem-report captures <report>`, once the answers are written. It opens every quoted
+  page at once in a separate, empty browser, marks the phrase, centres it and files the image; the page finds it by its
+  name, so nothing goes in the data. Do not take them one by one in the shared browser: that took 13 minutes out of 40.
+  What it lists as `missing` (a PDF, a site that blocks robots) is taken by hand and named in `custom.capture`, or left
+  without. There is no need to look at each image: there is only one if the phrase is in sight and marked.
 - **To close it**, three steps. First, `tandem-report refs`. Second, **another agent** says whether each source
   holds what is claimed with it. `tandem-report judge <report>` prints its task: the claims and their passages, without
   what is expected. It answers one by one:

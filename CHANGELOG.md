@@ -20,6 +20,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/); semantic versio
 - **Research reports** (`"type": "research"` in `report.json`). Questions with their answer, their certainty and what goes
   against them; every citation opens its source, with the exact phrase and its capture. Two pages, Inicio and
   Bibliografía. Each answer takes a go-ahead, asked again if it changes, and the options are answered on the page.
+- **Capturing quotes** (`tandem-report captures`). Takes the capture of every quoted phrase, marked on its page, several at
+  once in a separate and empty browser. 27 pages went from about 13 minutes to half a minute.
 - **Closing a research report** (`tandem-report close`, `tandem-report judge`). It does not close with a question half
   answered, a quote unchecked or a source nobody has judged, and the page says what is missing.
 - **Checking quotes** (`tandem-report refs <report | file.json>`). Opens the link of each reference and looks for the

@@ -86,6 +86,7 @@ tandem-report answers <report>                what was answered and what waits, 
 tandem-report messages <report> [--all] [--wait]
                                               the notes for the agents that wait to be passed on
 tandem-report message <report> <id> [--status delivered|done] [--reply <text>]
+tandem-report captures <report>               capture each quoted phrase on its page, marked
 tandem-report judge <report>                  the claims whose source is still to be judged, as JSON
 tandem-report judge <report> <question> <ref> holds|partly|no --why <text>   does the source hold the answer?
 tandem-report close <report>                  close a research report, or say what is missing
@@ -151,6 +152,18 @@ the only command that goes out to the internet: `check`, `build` and `serve` nev
 - Link to the file and not to the front page of a project, or the phrase will not be there.
 - `refs-check.json` keeps, for each phrase, a mark that changes with the phrase and with its link.
 
+## Capturing quotes
+
+`tandem-report captures` opens the page of every quoted phrase, marks it in yellow, brings it to the centre and files the
+image as `captures/<reference>.<mark>.png`. The mark changes with the phrase and with its link, so an old capture is never
+shown beside a new phrase. It goes over several pages at once: 27 took half a minute.
+
+- There is an image only if the phrase is **the same one**, in sight and marked. If not, it says why.
+- What covers the phrase (a cookie notice, a fixed bar) is hidden for the image. Nothing is accepted or clicked.
+- It uses its own Chrome, without a window and with an empty profile that is deleted at the end: neither tandem's
+  shared browser nor anybody's sessions. A site that asks for a login or blocks robots has to be captured by hand.
+- PDFs are not captured. Those already taken are not repeated, unless you add `--again`.
+
 ## Security
 
 - The server listens only on `127.0.0.1`.
@@ -159,6 +172,8 @@ the only command that goes out to the internet: `check`, `build` and `serve` nev
   could read your captures by pointing a name of its own at `127.0.0.1`.
 - It serves the four pages and the images under `captures/`, nothing else: not the data files, not
   the answers, no folder listings.
+- The browser of `tandem-report captures` goes out through a proxy of its own that only lets public addresses through,
+  redirections and whatever the page itself asks for included. It cannot reach your network nor this computer.
 - `tandem-report refs` opens links that an AI wrote after reading other people's pages. It only opens `http` and
   `https`, on public internet addresses, and checks it again at every redirect: never your computer or your
   home network. It sends no data of yours, only a generic program name. What it saves in `sources/` is other
