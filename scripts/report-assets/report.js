@@ -332,7 +332,12 @@
       s.textContent = left;
       if (panel) { panel.querySelector('.go').hidden = !left; panel.querySelector('[data-nothing-left]').hidden = left > 0; }
     });
-    // En una investigación, el enlace a la primera respuesta sin revisar.
+    // En una investigación: en cada tarjeta, si falta el visto bueno; y arriba, el enlace a la primera sin revisar.
+    document.querySelectorAll('[data-your-review]').forEach(function (s) {
+      var a = saved[s.dataset.yourReview];
+      s.textContent = !a ? 'Falta tu visto bueno' : a.option === 1 ? 'Le has dado el visto bueno' : 'Has pedido un cambio';
+      s.className = 'rs-chip ' + (a && a.option === 1 ? 'rs-ok' : 'rs-partial');
+    });
     document.querySelectorAll('[data-next-review]').forEach(function (a) {
       var next = a.dataset.nextReview.split(' ').filter(function (id) { return !saved[id]; })[0];
       a.hidden = !next; if (next) a.href = '#box-' + next;

@@ -7,7 +7,7 @@ import { REVIEW_OPTIONS, STATUS_CHIP } from './report-model.mjs';
 import { esc, questionForm, shot } from './report-render.mjs';
 import { CONCLUSIONS, READS, SUMMARY_KEYS, certaintyLevel, checkedReferences, citesOf, hasAnswer, verdictId, verdictMark, verdictQuestion } from './report-research.mjs';
 
-const CHIP = { pending: 'neutral', answered: 'ok', reserved: 'partial', disputed: 'missing', unanswered: 'neutral' };
+const CHIP = { pending: 'neutral', reserved: 'partial', disputed: 'missing', unanswered: 'neutral' };
 const RESULT = { found: ['ok', 'La frase está en la página'], not_found: ['missing', 'La frase no aparece en la página'], unknown: ['partial', 'No se pudo comprobar'] };
 const chip = (cls, text) => `<span class="rs-chip rs-${cls}">${esc(text)}</span>`;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -91,7 +91,7 @@ function howChecked(item, refs, checked, judged) {
 // El mismo formulario del visto bueno de «Tareas», dentro de la tarjeta: aquí ni se pliega ni se va al contestar.
 function verdict(report, item) {
   const id = verdictId(item);
-  return `<div class="to-review rs-verdict" id="box-${esc(id)}"><div class="top"><span class="answered" hidden>Ya la has revisado</span> <span class="changed-mark" hidden>Ha cambiado</span></div>`
+  return `<div class="to-review rs-verdict" id="box-${esc(id)}"><div class="top"><span class="answered" hidden></span><span class="changed-mark" hidden>Ha cambiado</span></div>`
     + `<form class="verdict" data-id="${esc(id)}" data-asked="${esc(verdictQuestion(item.title))}" data-mark="${verdictMark(report, item)}" autocomplete="off"><p class="verdict-ask">¿Te vale esta respuesta?</p>`
     + `<div class="verdict-row"><button type="button" class="yes" data-option="1">${REVIEW_OPTIONS[0]}</button><button type="button" class="no" data-option="2">${REVIEW_OPTIONS[1]}</button>`
     + '<button type="button" class="remove" hidden>Quitar la respuesta</button><span class="q-state" role="status"></span></div>'
@@ -103,7 +103,7 @@ function question(report, item, n, refs, checked, judged) {
   const conclusion = item.conclusion || 'pending';
   const against = item.against || [];
   const unverified = item.unverified || [];
-  return `<article class="rs-card" id="${esc(item.id)}"><div class="rs-chips">${chip(CHIP[conclusion], CONCLUSIONS[conclusion])}${level ? chip('neutral', `Certeza ${level}`) : ''}${Object.hasOwn(STATUS_CHIP, item.status) ? chip('neutral', STATUS_CHIP[item.status]) : ''}</div>`
+  return `<article class="rs-card" id="${esc(item.id)}"><div class="rs-chips">${hasAnswer(item) ? `<span class="rs-chip rs-partial" data-your-review="${esc(verdictId(item))}">Falta tu visto bueno</span>` : ''}${CONCLUSIONS[conclusion] ? chip(CHIP[conclusion], CONCLUSIONS[conclusion]) : ''}${level ? chip('neutral', `Certeza ${level}`) : ''}${Object.hasOwn(STATUS_CHIP, item.status) ? chip('neutral', STATUS_CHIP[item.status]) : ''}</div>`
     + `<h3>${esc(item.title)}</h3>${item.finding ? rich(item.finding, n) : '<p class="sub">Todavía no tiene respuesta.</p>'}`
     + (item.finding ? `<p class="source">${esc(howChecked(item, refs, checked, judged))}</p>` : '')
     + (against.length ? `<div class="rs-against"><h4>Lo que va en contra</h4>${against.map((a) => `<div>${rich(a.ref ? `${a.says} [@${a.ref}]` : a.says, n)}${a.explained ? `<p><strong>Por qué no cambia la respuesta:</strong> ${esc(a.explained)}</p>` : '<p><strong>Sin explicar.</strong></p>'}</div>`).join('')}</div>` : '')

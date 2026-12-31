@@ -397,3 +397,4 @@ li:has(>.say:not([hidden])){position:relative;padding-right:14rem;min-height:54p
 .point.rs-decision{display:block;margin-top:20px}.rs-decision>.answered{display:inline-block;margin:0 0 8px}.rs-decision>.answered[hidden]{display:none}
 .rs-state{margin:0 0 14px}.rs-state summary{cursor:pointer;font-weight:600}.rs-state ul{margin:8px 0 0;padding-left:22px}.rs-state li{margin:4px 0}
 .rs-verdict{scroll-margin-top:calc(var(--menu-h) + 40vh)}
+.rs-verdict .answered{display:none}

@@ -6,8 +6,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// «Con respuesta» y no «Contestada»: esa palabra es de lo que contesta la persona en la página, y se confundían.
-export const CONCLUSIONS = { pending: 'Sin investigar', answered: 'Con respuesta', reserved: 'Con respuesta, con reservas', disputed: 'En disputa', unanswered: 'Sin respuesta' };
+// `answered` no lleva etiqueta: cualquier «contestada» o «con respuesta» se lee como que ya contestó la persona.
+export const CONCLUSIONS = { pending: 'Sin investigar', answered: '', reserved: 'Con reservas', disputed: 'En disputa', unanswered: 'Sin respuesta' };
 export const PROOFS = ['quote', 'data', 'measure'];
 export const READS = { whole: 'leída entera', part: 'leída en parte', abstract: 'leído solo el resumen' };
 export const SUMMARY_KEYS = { asks: 'La pregunta', finding: 'Lo que sale', unverified: 'Sin comprobar', proposal: 'Propuesta', your_turn: 'Te toca' };
