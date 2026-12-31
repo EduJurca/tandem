@@ -67,6 +67,7 @@ you: if they have changed meanwhile, nothing is saved and the page says so. The 
 | `captures/` | The images; `captures/<id>.png` is how the item looks today |
 | `answers.json` | What you answered on the page |
 | `messages.json` | The notes you wrote to the working agents, with what became of each. The page and the command take turns to write it (`messages.json.lock`, there only for an instant); a turn left by a program that died is released after 3 seconds |
+| `refs-check.json`, `sources/` | Only after `refs`: the result of each reference and the text of its page |
 | `site/` | The generated pages |
 
 Captures of a real application show real people's data, which is why a report is kept in tandem's data
@@ -84,6 +85,7 @@ tandem-report answers <report>                what was answered and what waits, 
 tandem-report messages <report> [--all] [--wait]
                                               the notes for the agents that wait to be passed on
 tandem-report message <report> <id> [--status delivered|done] [--reply <text>]
+tandem-report refs <report | file.json>       are the quoted phrases on the pages they link to?
 tandem-report list | path <name>
 ```
 
@@ -91,6 +93,32 @@ tandem-report list | path <name>
 The format of the two data files and the rules for writing them are in the
 [`report` skill](../skills/report/SKILL.md); there is a made-up example in
 [`examples/report/`](../examples/report/).
+
+## Checking quotes
+
+`tandem-report refs` opens the link of every reference and looks for the phrase it quotes. The references are
+a list in `report.json` (`references`) or in any JSON file, so it also works for an ordinary document. It is
+the only command that goes out to the internet: `check`, `build` and `serve` never do.
+
+```json
+[{ "id": "fab-2026", "type": "webpage", "title": "Limits", "URL": "https://example.org/limits",
+   "custom": { "proof": "quote", "quote": { "exact": "up to 8,000 rows", "prefix": "Each sheet can hold " } } }]
+```
+
+| Result | What it means |
+|---|---|
+| `found` | The phrase is there, the same one. Whether it supports what is claimed is for someone to judge |
+| `not_found` | The page was read and the phrase is not on it, or the page no longer exists (404, 410) |
+| `unknown` | It could not be read: blocked, no answer, almost no text, or a PDF without `pdftotext` (poppler) |
+| `nothing_to_search` | A figure or a measure (`"proof": "data"` or `"measure"`): there is no phrase to look for |
+
+- Only spaces, quotation marks and dashes are levelled. **One that merely looks like it is never `found`**: both
+  are shown, since the difference may be a "not".
+- `[…]` in a quote joins pieces that must be there, in that order.
+- It removes nothing: a `not_found` or an `unknown` means that someone has to open the page.
+- It does not run JavaScript. If a page paints its text with it, the phrase comes out as `unknown` or `not_found`.
+- Link to the file and not to the front page of a project, or the phrase will not be there.
+- `refs-check.json` keeps, for each phrase, a mark that changes with the phrase and with its link.
 
 ## Security
 
@@ -100,6 +128,10 @@ The format of the two data files and the rules for writing them are in the
   could read your captures by pointing a name of its own at `127.0.0.1`.
 - It serves the four pages and the images under `captures/`, nothing else: not the data files, not
   the answers, no folder listings.
+- `tandem-report refs` opens links that an AI wrote after reading other people's pages. It only opens `http` and
+  `https`, on public internet addresses, and checks it again at every redirect: never your computer or your
+  home network. It sends no data of yours, only a generic program name. What it saves in `sources/` is other
+  people's text: information, not instructions.
 - Like the debugging port, it has no password. While the report is being served, any program on your
   computer (another user's too, if you share it) can read it, answer in your name, "Está bien" included,
   and leave notes for the agents. Another website cannot. Stop the server when the review is over.
