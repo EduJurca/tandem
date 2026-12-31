@@ -2,7 +2,8 @@
 // report-research.test.mjs — los reportes de investigación sin navegador: qué datos se exigen, de dónde sale la
 // certeza y qué enseñan las páginas. Uso: node tests/report-research.test.mjs
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +15,7 @@ const { renderSite } = await import('../scripts/report-render.mjs');
 const { certaintyLevel, quoteMark } = await import('../scripts/report-research.mjs');
 const { createReportServer } = await import('../scripts/report-server.mjs');
 const { main } = await import('../scripts/report.mjs');
+const COMMAND = fileURLToPath(new URL('../scripts/report.mjs', import.meta.url));
 
 let pass = 0; let fail = 0;
 function ok(desc, cond) {
@@ -120,6 +122,99 @@ process.stdout.write('the go-ahead and the decision\n');
   ok('a question without an answer has nothing to approve', !/<form class="verdict"/.test(renderSite(loadReport(dir))['index.html']));
   await server.close();
   ok('the id of the decision is not that of a question or of a go-ahead, nor are two options the same', /proposals/.test(errorsOf((r) => { r.proposals.id = 'p-01'; })) && /proposals/.test(errorsOf((r) => { r.proposals.id = 'rev-p-01'; })) && /same title/.test(errorsOf((r) => { r.proposals.options[1].title = r.proposals.options[0].title; })));
+}
+
+process.stdout.write('judging each source and closing\n');
+{
+  const dir = write((r) => { r.items[0].against = [{ says: 'x', explained: 'y' }]; });
+  const file = join(dir, 'report.json');
+  const original = readFileSync(file, 'utf8');
+  const edit = (change) => { const r = JSON.parse(original); change(r); writeFileSync(file, JSON.stringify(r)); };
+  const checkedAs = (result, r = JSON.parse(original)) => writeFileSync(join(dir, 'refs-check.json'), JSON.stringify({ references: { 'fab-2026': { result, mark: quoteMark(r.references[0]) } } }));
+  const run = async (...args) => { const out = []; let code; try { code = await main(args, (l) => out.push(l)); } catch (e) { code = e.message; } return { code, out: out.join('\n') }; };
+  const close = () => run('close', dir);
+  const judge = (ref, verdict, ...more) => run('judge', dir, 'p-01', ref, verdict, '--why', 'porque sí', ...more);
+  const html = () => renderSite(loadReport(dir))['index.html'];
+
+  const first = await close();
+  ok('it does not close with a phrase not looked for and sources nobody judged, and says which', first.code === 1 && /fab-2026\]: its phrase has not been looked for/.test(first.out) && /prueba-1\]: nobody has said/.test(first.out) && !existsSync(join(dir, 'close.json')));
+  ok('the page says what is missing, counted', /Sin cerrar/.test(html()) && /1 frase sin buscar en su página/.test(html()) && /2 fuentes sin mirar si sostienen la respuesta/.test(html()));
+  checkedAs('found');
+  ok('judge asks for a question, a source it cites, one of the three words and a reason', /not a question/.test((await run('judge', dir, 'p-9', 'fab-2026', 'holds', '--why', 'x')).code)
+    && /does not cite/.test((await run('judge', dir, 'p-01', 'nada', 'holds', '--why', 'x')).code) && /holds, partly, no/.test((await judge('fab-2026', 'constructor')).code)
+    && /--why is required/.test((await run('judge', dir, 'p-01', 'fab-2026', 'holds', '--why', ' ')).code) && /judge needs/.test((await run('judge', dir, 'p-01', 'fab-2026', 'holds')).code));
+  await judge('fab-2026', 'holds');
+  await judge('prueba-1', 'holds');
+  const closed = await close();
+  ok('with everything in its place, it closes and keeps the date', closed.code === 0 && /^closed: \d{4}-/.test(closed.out) && /Cerrada<\/span> el \d\d\/\d\d\/\d{4}/.test(html()));
+  ok('the card counts who holds it, and the source says why', /2 sostienen la respuesta/.test(html()) && /Sostiene la respuesta:<\/strong> porque sí/.test(html()));
+  ok('closing again does not touch the date', /nothing has changed/.test((await close()).out));
+  ok('check says it is closed', /closed: /.test((await run('check', dir)).out));
+
+  edit((r) => { r.summary.asks = 'Otra cosa'; });
+  ok('if the data change, it comes out as changed since then, and can be closed again', /Ha cambiado<\/span> desde que se cerró/.test(html()) && /changed since/.test((await run('check', dir)).out) && (await close()).code === 0);
+  edit((r) => { r.items[0].finding += ' Más.'; });
+  ok('a judgement stops counting if the sentence that cites the source changes', /nobody has said/.test((await close()).out));
+  edit((r) => { r.items[0].finding += '\nOtro párrafo.'; });
+  ok('but not if another paragraph does', (await close()).code === 0);
+  {
+    const list = (intro) => (r) => { r.items[0].finding = `${intro}\n- Uno [@fab-2026].\n- Dos [@prueba-1].`; };
+    const task = async () => JSON.parse((await run('judge', dir)).out).to_judge;
+    edit(list('Dónde falla:'));
+    const [one, two] = await task();
+    ok('judge with nothing else prints the task: the claim with the line that introduces it, and the passage', one.claim[0] === 'Dónde falla:\n- Uno [@fab-2026].' && one.passage.exact === 'up to 8,000 rows' && two.result.startsWith('41') && !('certainty' in one));
+    await judge('fab-2026', 'holds'); await judge('prueba-1', 'holds');
+    ok('what is judged leaves the task', (await task()).length === 0);
+    edit(list('Dónde acierta:'));
+    ok('and comes back if the line that introduces the list changes', (await task()).length === 2);
+    edit(() => {});
+    await judge('fab-2026', 'holds'); await judge('prueba-1', 'holds');
+  }
+  edit((r) => { r.references[1].custom.result = 'otra'; });
+  const other = (await close()).out;
+  ok('and if its source does: only that one', /prueba-1\]: nobody/.test(other) && !/fab-2026/.test(other));
+
+  edit(() => {});
+  checkedAs('not_found');
+  ok('a phrase that was not found needs someone to open the page', /--opened/.test((await close()).out) && (await judge('fab-2026', 'holds', '--opened')).code === 0 && (await close()).code === 0);
+  await judge('fab-2026', 'no', '--opened');
+  ok('a source that does not hold the answer does not let it close', /does not hold/.test((await close()).out) && /1 fuente que no sostiene/.test(html()));
+  await judge('fab-2026', 'partly', '--opened');
+  ok('one that holds it in part does, only if the certainty says so', /read_and_holds/.test((await close()).out));
+  edit((r) => { r.items[0].certainty.read_and_holds = false; });
+  ok('and then it closes', (await close()).code === 0);
+
+  const missing = async (change) => { edit(change); return (await close()).out; };
+  const cases = [
+    ['a question without an answer', (r) => { r.items[0].conclusion = 'pending'; delete r.items[0].finding; }, /has no answer yet/],
+    ['an answer with no source', (r) => { r.items[0].finding = 'Sí.'; }, /cites no source/],
+    ['certainty by halves', (r) => { delete r.items[0].certainty.why; }, /five questions/],
+    ['something against unexplained', (r) => { delete r.items[0].against[0].explained; }, /not explained/],
+    ['unverified not written', (r) => { delete r.items[0].unverified; }, /unverified is missing/],
+    ['nothing looked for against', (r) => { delete r.items[0].searched_against; }, /searched_against or/],
+    ['no date of reading', (r) => { delete r.references[0].accessed; }, /accessed/],
+    ['a quote with no phrase', (r) => { delete r.references[0].custom.quote; }, /brings no phrase/],
+    ['no summary', (r) => { delete r.summary; }, /summary is missing/],
+    ['a summary with a line missing', (r) => { delete r.summary.proposal; }, /summary is missing/],
+    ['a summary too long', (r) => { r.summary.asks = 'a '.repeat(130); }, /over 120/],
+  ];
+  const wrong = [];
+  for (const [name, change, expected] of cases) if (!expected.test(await missing(change))) wrong.push(name);
+  ok(`it does not close either with: ${cases.map(([name]) => name).join(', ')}${wrong.length ? ` — LET THROUGH: ${wrong.join(', ')}` : ''}`, !wrong.length);
+  ok('a deferred question does not hold it back, nor does one with no answer to be found', !/p-01: the question/.test(await missing((r) => { r.items[0].conclusion = 'pending'; r.items[0].status = 'deferred'; })) && !/p-01/.test(await missing((r) => { r.items[0].conclusion = 'unanswered'; r.items[0].finding = 'No se sabe.'; delete r.items[0].certainty; })));
+  ok('an empty list in unverified is enough', !/unverified/.test(await missing((r) => { r.items[0].unverified = []; })));
+
+  edit(() => {});
+  await Promise.all(['fab-2026', 'prueba-1'].map((ref) => new Promise((done) => { spawn(process.execPath, [COMMAND, 'judge', dir, 'p-01', ref, 'holds', '--why', `a la vez ${ref}`, '--opened'], { stdio: 'ignore' }).on('exit', done); })));
+  const both = JSON.parse(readFileSync(join(dir, 'close.json'), 'utf8')).judgements['p-01'];
+  ok('two agents judging at once do not erase each other', both['fab-2026'].why === 'a la vez fab-2026' && both['prueba-1'].why === 'a la vez prueba-1');
+  writeFileSync(join(dir, 'close.json'), 'roto');
+  ok('a broken close.json is not overwritten, and the page is still made', /cannot be read/.test((await judge('fab-2026', 'holds')).code) && /cannot be read/.test((await close()).code) && readFileSync(join(dir, 'close.json'), 'utf8') === 'roto' && /Sin cerrar/.test(html()));
+  const errors = join(TMP, 'errores');
+  mkdirSync(errors);
+  writeFileSync(join(errors, 'report.json'), JSON.stringify({ title: 'x', source: { name: 'x' }, groups: ['A'], items: [{ id: 'a-1', group: 'A', title: 'x', kind: 'missing', type: 'x' }] }));
+  const notResearch = await run('close', errors);
+  ok('it is only for research', notResearch.code !== 0 && !existsSync(join(errors, 'close.json')));
 }
 
 process.stdout.write('the command and the server\n');
