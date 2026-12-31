@@ -247,6 +247,18 @@ Each item is a question. `tandem-report check` says what is missing; `today.json
   brings both. **"Está bien" here accepts the conclusion and nothing else: it does not authorize a push, nor doing what
   the option says.** If the answer, its certainty, what goes against it or one of its sources changes afterwards, it
   comes out as `stale: "content-changed"` and is asked again.
+- **To close it**, three steps. First, `tandem-report refs`. Second, **another agent** says whether each source
+  holds what is claimed with it. `tandem-report judge <report>` prints its task: the claims and their passages, without
+  what is expected. It answers one by one:
+  `tandem-report judge <report> <question> <reference> holds|partly|no [--opened] --why "…"`. `--opened` is for whoever
+  opened the page itself: a phrase that `refs` did not find, or could not look for, needs it. Third, `tandem-report close
+  <report>`: it closes, or says what is missing. Never answer `holds` just to be able to close.
+- `holds`: the source says that, no more and no less. `partly`: the claim says more than the source (a figure, a scope,
+  a cause), leaves out a condition that changes what the reader understands, or tells as general what it measured in one
+  case. `no`: it says something else. The line that introduces a list comes as context: it is not judged. **With a
+  `partly`, correct the sentence** and have it judged again; leave it only if the certainty says so.
+- A judgement lasts until the phrase or the sentences that cite it change; the closing, until the data change. A question left for
+  later goes with `"status": "deferred"`.
 - A capture never goes alone: beside it goes the phrase (`quote`) or the datum (`result`).
 
 ## `today.json` (optional)

@@ -9,6 +9,7 @@ import { ensureDataDir } from './paths.mjs';
 import { ID_RE, IMAGE_RE, coverage, listReports, loadReport, readJson, readQuestions, reportsRoot, resolveDir, staleOf } from './report-model.mjs';
 import { readMessages, updateMessage } from './report-messages.mjs';
 import { checkReferences, printReferences, readReferences } from './report-refs.mjs';
+import { MISSING, close, closeState, judge, toJudge } from './report-close.mjs';
 import { checkedReferences, isResearch } from './report-research.mjs';
 import { DEFAULT_PORT, build, createReportServer, readAnswers } from './report-server.mjs';
 
@@ -28,6 +29,11 @@ const USAGE = `tandem-report <command> [report] [options]
                                      mark a note as passed on to its agent or done, and answer it
   refs <report | file.json>          open the link of each reference and look for its quoted phrase:
                                      found, not_found, unknown or nothing_to_search (refs-check.json)
+  judge <report>                     research: print, as JSON, the claims whose source is still to be judged
+  judge <report> <question> <reference> holds|partly|no [--opened] --why <text>
+                                     research: does that source hold the answer? (--opened: the page itself was
+                                     opened, not only the passage)
+  close <report>                     research: close it, or say what is missing and leave it open
   mark-script                        print the path of the script that marks a screen before its capture
   list                               the reports in the data dir
   path <name>                        print a report's folder
@@ -41,8 +47,8 @@ function parseArgs(argv) {
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--after' || a === '--all' || a === '--wait') flags[a.slice(2)] = true;
-    else if (a === '--title' || a === '--port' || a === '--status' || a === '--reply') {
+    if (a === '--after' || a === '--all' || a === '--wait' || a === '--opened') flags[a.slice(2)] = true;
+    else if (a === '--title' || a === '--port' || a === '--status' || a === '--reply' || a === '--why') {
       if (argv[i + 1] === undefined) throw new UsageError(`${a} needs a value`);
       flags[a.slice(2)] = argv[++i];
     } else if (a.startsWith('--')) throw new UsageError(`unknown option ${a}`);
@@ -77,6 +83,8 @@ function check(dir, out) {
   if (isResearch(loaded.report)) {
     const { items, references } = loaded.report;
     out(`ok: ${items.length} questions (${items.filter((it) => (it.conclusion || 'pending') === 'pending').length} pending) · ${references.length} references · ${checkedReferences(dir, loaded.report).size} checked with refs`);
+    const { state, at, missing } = closeState(dir, loaded.report);
+    out(state === 'closed' ? `closed: ${at}` : `${state === 'changed' ? `changed since it was closed (${at})` : 'not closed'}: ${missing.length ? `${missing.length} things missing, \`tandem-report close\` says which` : 'nothing missing, `tandem-report close` closes it'}`);
     return 0;
   }
   const c = coverage(loaded);
@@ -179,6 +187,38 @@ async function refs(target, out) {
   return 0;
 }
 
+// Lo que necesitan judge y close: una investigación sin errores.
+function research(dir, out) {
+  const loaded = loadReport(dir);
+  if (loaded.errors.length) { printIssues({ errors: loaded.errors, warnings: [] }, out); return null; }
+  if (!isResearch(loaded.report)) throw new Error('this is not a research report ("type": "research")');
+  return loaded.report;
+}
+
+function judgeCommand(dir, [item, ref, verdict], flags, out) {
+  if (item === undefined) {
+    const report = research(dir, out);
+    if (report) out(JSON.stringify({ dir, to_judge: toJudge(dir, report) }, null, 2));
+    return report ? 0 : 1;
+  }
+  if (!ref || !verdict || flags.why === undefined) throw new UsageError('judge needs: <report> <question> <reference> holds|partly|no --why <text>');
+  const report = research(dir, out);
+  if (!report) return 1;
+  const row = judge(dir, report, item, ref, verdict, { opened: flags.opened, why: flags.why });
+  out(`judged: ${item} [@${ref}] ${row.verdict}${row.opened ? ', page opened' : ''}`);
+  return 0;
+}
+
+function closeCommand(dir, out) {
+  const report = research(dir, out);
+  if (!report) return 1;
+  const { state, at, missing, justNow } = close(dir, report);
+  if (state === 'closed') { out(`closed: ${at}${justNow ? '' : ' (nothing has changed since)'}`); return 0; }
+  for (const m of missing) out(`missing: ${[m.item, m.ref && `[@${m.ref}]`].filter(Boolean).join(' ') || 'summary'}: ${MISSING[m.kind].en}`);
+  out(`not closed: ${missing.length} ${missing.length === 1 ? 'thing' : 'things'} missing`);
+  return 1;
+}
+
 export async function main(argv, out = (line) => process.stdout.write(`${line}\n`)) {
   const [command, ...args] = argv;
   if (!command || command === 'help' || command === '--help' || command === '-h') { out(USAGE); return command ? 0 : 2; }
@@ -193,6 +233,8 @@ export async function main(argv, out = (line) => process.stdout.write(`${line}\n
     case 'messages': return messages(resolveDir(rest[0]), flags, out);
     case 'message': return message(resolveDir(rest[0]), rest[1], flags, out);
     case 'refs': return refs(rest[0], out);
+    case 'judge': return judgeCommand(resolveDir(rest[0]), rest.slice(1), flags, out);
+    case 'close': return closeCommand(resolveDir(rest[0]), out);
     case 'path': out(resolveDir(rest[0])); return 0;
     case 'mark-script': out(join(dirname(fileURLToPath(import.meta.url)), 'report-assets', 'mark.js')); return 0;
     case 'list': {

@@ -68,6 +68,7 @@ you: if they have changed meanwhile, nothing is saved and the page says so. The 
 | `answers.json` | What you answered on the page |
 | `messages.json` | The notes you wrote to the working agents, with what became of each. The page and the command take turns to write it (`messages.json.lock`, there only for an instant); a turn left by a program that died is released after 3 seconds |
 | `refs-check.json`, `sources/` | Only after `refs`: the result of each reference and the text of its page |
+| `close.json` | Only in research: whether each source holds its answer, and when it was closed. Written by turns, like the notes |
 | `site/` | The generated pages |
 
 Captures of a real application show real people's data, which is why a report is kept in tandem's data
@@ -85,6 +86,9 @@ tandem-report answers <report>                what was answered and what waits, 
 tandem-report messages <report> [--all] [--wait]
                                               the notes for the agents that wait to be passed on
 tandem-report message <report> <id> [--status delivered|done] [--reply <text>]
+tandem-report judge <report>                  the claims whose source is still to be judged, as JSON
+tandem-report judge <report> <question> <ref> holds|partly|no --why <text>   does the source hold the answer?
+tandem-report close <report>                  close a research report, or say what is missing
 tandem-report refs <report | file.json>       are the quoted phrases on the pages they link to?
 tandem-report list | path <name>
 ```
@@ -106,6 +110,18 @@ the options to decide) and **Bibliografía**. A number opens its source: the exa
 - You say "Está bien" or "Hay que cambiar algo" to each answer, and pick one of the options at the end. "Está bien"
   accepts the conclusion: it does not authorize anything else. If the answer or one of its sources changes afterwards,
   you are asked again.
+
+**Closing it.** `tandem-report close` does not close a report with something half done, and the top of the page says what
+is missing. These hold it back:
+
+- A question without an answer that is not deferred, or an answer with no source, with its certainty by halves or with
+  something against it unexplained.
+- A phrase nobody looked for, or that `refs` did not find and nobody has opened by hand.
+- A source of which nobody has said whether it holds the answer (`tandem-report judge`), or that does not hold it. If it
+  holds it in part, the certainty has to say so.
+- What is left to check, or what was looked for against, not written; no date of reading; no summary, or one over 120 words.
+
+If the data change after closing, the page says it has changed since then.
 
 The format is in the [`report` skill](../skills/report/SKILL.md).
 

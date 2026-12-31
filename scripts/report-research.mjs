@@ -12,7 +12,8 @@ export const READS = { whole: 'leída entera', part: 'leída en parte', abstract
 export const SUMMARY_KEYS = { asks: 'La pregunta', finding: 'Lo que sale', unverified: 'Sin comprobar', proposal: 'Propuesta', your_turn: 'Te toca' };
 const CERTAINTY_KEYS = ['answers_it', 'against_open', 'read_and_holds', 'only_interested_or_old', 'independent_or_origin'];
 const OPTION_KEYS = ['title', 'gain', 'cost', 'risk'];
-const MAX_SUMMARY_WORDS = 120;
+export const MAX_SUMMARY_WORDS = 120;
+export const ANSWERED = ['answered', 'reserved', 'disputed'];
 export const REF_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;  // da nombre a un fichero de sources/
 const ITEM_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const CITE_RE = /\[@([^\]\s]+)\]/g;
@@ -22,6 +23,8 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const listOf = (v) => (Array.isArray(v) ? v : []);
 export const isResearch = (report) => isObj(report) && report.type === 'research';
 export const citesOf = (text) => [...new Set([...String(text ?? '').matchAll(CITE_RE)].map((m) => m[1]))];
+
+export const summaryWords = (summary) => Object.values(isObj(summary) ? summary : {}).join(' ').split(/\s+/).filter(Boolean).length;
 
 // La huella de lo que comprueba `refs`: si cambian el enlace o la frase, ese resultado deja de valer.
 export const quoteMark = (ref) => {
@@ -67,7 +70,7 @@ export function checkedReferences(dir, report) {
   return new Map(report.references.filter((r) => isObj(rows) && Object.hasOwn(rows, r.id) && rows[r.id]?.mark === quoteMark(r)).map((r) => [r.id, rows[r.id]]));
 }
 
-export function validateResearch(report, issues, { checkImage, unknownKeys }) {
+export function validateResearch(report, issues, { checkImage, unknownKeys, statuses }) {
   const need = (cond, where, text) => { if (!cond) issues.err(where, text); };
   const text = (obj, keys, where) => { for (const k of keys) need(obj[k] === undefined || typeof obj[k] === 'string', where, `${k} must be text`); };
   unknownKeys(report, ['type', 'title', 'intro', 'project', 'groups', 'summary', 'references', 'items', 'proposals'], 'report.json', issues);
@@ -79,7 +82,7 @@ export function validateResearch(report, issues, { checkImage, unknownKeys }) {
     else {
       unknownKeys(report.summary, Object.keys(SUMMARY_KEYS), 'summary', issues);
       text(report.summary, Object.keys(SUMMARY_KEYS), 'summary');
-      const words = Object.values(report.summary).join(' ').split(/\s+/).filter(Boolean).length;
+      const words = summaryWords(report.summary);
       if (words > MAX_SUMMARY_WORDS) issues.warn('summary', `it has ${words} words, over ${MAX_SUMMARY_WORDS}`);
     }
   }
@@ -118,10 +121,11 @@ export function validateResearch(report, issues, { checkImage, unknownKeys }) {
     const w = item.id;
     need(!seen.has(item.id), w, 'the id is repeated');
     seen.add(item.id);
-    unknownKeys(item, ['id', 'group', 'title', 'conclusion', 'known', 'finding', 'certainty', 'against', 'searched_against', 'unverified'], w, issues);
+    unknownKeys(item, ['id', 'group', 'title', 'status', 'conclusion', 'known', 'finding', 'certainty', 'against', 'searched_against', 'unverified'], w, issues);
     need(isStr(item.title), w, 'title is required: the question');
     need(groups.includes(item.group), w, `group: "${item.group}" is not in "groups"`);
     need(item.conclusion === undefined || Object.hasOwn(CONCLUSIONS, item.conclusion), w, `conclusion must be one of: ${Object.keys(CONCLUSIONS).join(', ')}`);
+    need(item.status === undefined || statuses.includes(item.status), w, `status must be one of: ${statuses.join(', ')}`);
     text(item, ['known', 'finding', 'searched_against'], w);
     need(item.unverified === undefined || (Array.isArray(item.unverified) && item.unverified.every(isStr)), w, 'unverified must be a list of texts');
     need(item.certainty === undefined || isObj(item.certainty), w, 'certainty must be an object');
@@ -133,7 +137,7 @@ export function validateResearch(report, issues, { checkImage, unknownKeys }) {
       if (a.ref !== undefined) known(a.ref, `${w}.against[${n}]`);
       if (!isStr(a.explained) && item.conclusion !== 'disputed') issues.warn(w, 'something against it is not explained, and the conclusion is not "disputed"');
     });
-    if (['answered', 'reserved', 'disputed'].includes(item.conclusion)) {
+    if (ANSWERED.includes(item.conclusion)) {
       need(isStr(item.finding), w, `it says "${item.conclusion}" but has no finding`);
       if (!citesOf(item.finding).length) issues.warn(w, 'the answer cites no source');
       if (!certaintyLevel(item.certainty) || !isStr(item.certainty?.why)) issues.warn(w, 'certainty: the five questions and "why" are not complete');

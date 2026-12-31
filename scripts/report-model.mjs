@@ -395,7 +395,7 @@ export function validate(report, today, dir, answers = {}, now = localIso()) {
   const issues = new Issues();
   issues.now = now;
   if (isResearch(report)) {
-    validateResearch(report, issues, { unknownKeys, checkImage: (rel, where) => checkImage(dir, rel, where, issues) });
+    validateResearch(report, issues, { unknownKeys, statuses: Object.keys(STATUSES), checkImage: (rel, where) => checkImage(dir, rel, where, issues) });
     if (today !== null && today !== undefined) issues.warn('today.json', 'a research report does not use it');
     return { errors: issues.errors, warnings: issues.warnings };
   }

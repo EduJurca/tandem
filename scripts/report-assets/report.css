@@ -395,3 +395,4 @@ li:has(>.say:not([hidden])){position:relative;padding-right:14rem;min-height:54p
 .rs-verdict{margin:14px 0 0;padding:0;border:0;background:none;font-size:1rem}.rs-verdict .verdict{margin:0}.rs-verdict:has(.changed-mark:not([hidden])){padding-left:12px}
 .rs-verdict .top{cursor:default;margin:0 0 6px}.rs-verdict .top:not(:has(>:not([hidden]))){display:none}
 .point.rs-decision{display:block;margin-top:20px}.rs-decision>.answered{display:inline-block;margin:0 0 8px}.rs-decision>.answered[hidden]{display:none}
+.rs-state{margin:0 0 14px}.rs-state summary{cursor:pointer;font-weight:600}.rs-state ul{margin:8px 0 0;padding-left:22px}.rs-state li{margin:4px 0}
