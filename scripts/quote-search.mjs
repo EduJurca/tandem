@@ -28,8 +28,8 @@ export const decodeEntities = (text) => text.replace(/&(?:#x([0-9a-f]{1,6})|#(\d
 });
 
 // Lo que se deja fuera entero, y lo que va dentro de una línea: al quitar su etiqueta no queda un espacio.
-const SKIPPED = new Set(['script', 'style', 'noscript', 'template', 'annotation', 'annotation-xml']);
-const INLINE = new Set(('a abbr acronym b bdi bdo big cite code data del dfn em font i ins kbd label mark nobr q rb rp rt ruby s samp small span strike strong sub sup time tt u var wbr '
+export const SKIPPED = new Set(['script', 'style', 'noscript', 'template', 'annotation', 'annotation-xml']);
+export const INLINE = new Set(('a abbr acronym b bdi bdo big cite code data del dfn em font i ins kbd label mark nobr q rb rp rt ruby s samp small span strike strong sub sup time tt u var wbr '
   + 'math semantics mrow mi mn mo ms mtext mstyle mpadded mphantom msub msup msubsup mover munder munderover mfrac msqrt mroot').split(' '));
 // Marcas de una llamada a nota: lo de dentro se lee con la frase, o no, según quien la copie.
 const NOTE_START = '\ue000';
@@ -121,15 +121,31 @@ export function htmlToText(html) {
 const SUPERSCRIPT = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 const SUBSCRIPT = '₀₁₂₃₄₅₆₇₈₉';
 const LIGATURES = { ﬀ: 'ff', ﬁ: 'fi', ﬂ: 'fl', ﬃ: 'ffi', ﬄ: 'ffl' };
-// Las dos partes, la página y la frase, pasan por aquí. Fuera también lo que mueve el cursor de una terminal.
-export const normalize = (text) => text.normalize('NFC')
+// Todo menos juntar los espacios. Fuera también lo que mueve el cursor de una terminal.
+const fold = (text) => text.normalize('NFC')
   .replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
   .replace(/[\u0000-\u0008\u000e-\u001f\u007f-\u009f]/g, ' ')
   .replace(/[“”„‟«»″]/g, '"').replace(/[‘’‚‛′]/g, "'").replace(/[‐‑‒–—―−]/g, '-').replace(/…/g, '...')
   .replace(/[ﬀ-ﬄ]/g, (c) => LIGATURES[c])
   .replace(/[⁰¹²³⁴-⁹]+/g, (s) => `^${[...s].map((c) => SUPERSCRIPT.indexOf(c)).join('')}`)
-  .replace(/[₀-₉]/g, (c) => SUBSCRIPT.indexOf(c))
-  .replace(/\s+/g, ' ').trim();
+  .replace(/[₀-₉]/g, (c) => SUBSCRIPT.indexOf(c));
+// Las dos partes, la página y la frase, pasan por aquí.
+export const normalize = (text) => fold(text).replace(/\s+/g, ' ').trim();
+
+// Lo mismo, sabiendo de qué trozo del original sale cada letra: para marcarla en la página.
+export function normalizeMap(raw) {
+  const out = []; const from = []; const to = [];
+  for (const m of raw.matchAll(/[⁰¹²³⁴-⁹]+|\P{M}\p{M}*|\p{M}+/gu)) {
+    const end = m.index + m[0].length;
+    for (const c of fold(m[0])) {
+      const space = /\s/.test(c);
+      if (space && (!out.length || out.at(-1) === ' ')) continue;
+      for (let i = 0; i < c.length; i++) { out.push(space ? ' ' : c[i]); from.push(m.index); to.push(end); }
+    }
+  }
+  if (out.at(-1) === ' ') { out.pop(); from.pop(); to.pop(); }
+  return { text: out.join(''), from, to };
+}
 
 // Fórmulas escritas en TeX, como «$3$--$13\%$». Un $ sólo se quita si es el de una fórmula y no el de un precio.
 const untex = (text) => text.replace(/\$([^\s$](?:[^$\n]{0,60}[^\s$])?)\$(?!\d)/g, (all, inside) => (/\s/.test(inside) && !inside.includes('\\') ? all : inside))
@@ -187,10 +203,19 @@ function place(text, pieces, prefix) {
   for (const start of [...near, ...found]) {
     let end = start + pieces[0].length;
     let gap = 0;
-    const rest = pieces.slice(1).every((p) => { const at = locate(text, p, end); if (at < 0) return false; gap = Math.max(gap, at - end); end = at + p.length; return true; });
-    if (rest) return { start, end, gap };
+    const spans = [[start, end]];
+    const rest = pieces.slice(1).every((p) => { const at = locate(text, p, end); if (at < 0) return false; gap = Math.max(gap, at - end); end = at + p.length; spans.push([at, end]); return true; });
+    if (rest) return { start, end, gap, spans };
   }
   return null;
+}
+
+// Los trozos del original que hay que marcar, [[desde, hasta], …], o null si la frase no está.
+export function quoteSpans(raw, { exact, prefix = '' }) {
+  const pieces = piecesOf(exact);
+  if (!pieces.length) return null;
+  const { text, from, to } = normalizeMap(raw);
+  return place(text, pieces, normalize(prefix))?.spans.map(([a, b]) => [from[a], to[b - 1]]) ?? null;
 }
 
 const tokens = (text) => [...text.matchAll(/[\p{L}\p{N}]+(?:[.,'][\p{L}\p{N}]+)*|[^\s\p{L}\p{N}]/gu)].map((m) => ({ t: m[0].toLowerCase(), at: m.index, end: m.index + m[0].length }));

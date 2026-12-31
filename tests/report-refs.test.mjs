@@ -14,7 +14,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TMP = mkdtempSync(join(tmpdir(), 'tandem-refs-test-'));
 process.env.TANDEM_DATA_DIR = join(TMP, 'data');
 
-const { findQuote, htmlToText, normalize, readings } = await import('../scripts/quote-search.mjs');
+const { findQuote, htmlToText, normalize, normalizeMap, quoteSpans, readings } = await import('../scripts/quote-search.mjs');
 const { checkReferences, isPublicAddress, printReferences, readReferences } = await import('../scripts/report-refs.mjs');
 const { quoteMark } = await import('../scripts/report-research.mjs');
 const { createReportServer } = await import('../scripts/report-server.mjs');
@@ -25,6 +25,7 @@ function ok(desc, cond) {
   if (cond) { pass++; process.stdout.write(`  ✓ ${desc}\n`); }
   else { fail++; process.stdout.write(`  ✗ ${desc}\n`); }
 }
+const skillText = () => readFileSync(join(ROOT, 'skills', 'report', 'SKILL.md'), 'utf8');
 const inHtml = (html, exact, more = {}) => findQuote(readings(html, 'html'), { exact, ...more });
 const has = (html, exact) => inHtml(html, exact).found;
 
@@ -35,6 +36,15 @@ ok('entities, accents written in two pieces and joined letters', has('<p>informa
 ok('capitals, accents, figures and signs do count', !has('<p>May cause harm, está</p>', 'may cause harm') && !has('<p>está claro</p>', 'esta claro') && !has('<p>grew by 13%</p>', 'grew by 18%') && !has('<p>grew by +3%</p>', 'grew by -3%'));
 ok('scripts, styles and comments are not read as text', !has('<script>var a = "one two three"</script><p>x</p>', 'one two three') || inHtml('<script>var a = "one two three"</script><p>x</p>', 'one two three').in === 'source');
 ok('what only is in the source of the page is found, and says so', inHtml('<script>{"lines":["if coverage \\u003e= 0.8:"]}</script><p>x</p>', 'if coverage >= 0.8:').in === 'source');
+
+process.stdout.write('where each letter comes from, to mark it\n');
+{
+  const samples = ['  He said “up to\n 8,000\u00a0rows”… — it’s 3–5  ', 'e\u0301xito o\ufb01\u00adcial x\u00b2 10\u207b\u2076 H\u2082O', '\ufeff a \u200b b\u0007c \ud83d\ude00 d', '', ' \n ', skillText()];
+  ok('the text is the same as when it is levelled, whatever it has', samples.every((s) => normalizeMap(s).text === normalize(s)));
+  const cut = (raw, exact, more) => quoteSpans(raw, { exact, ...more })?.map(([a, b]) => raw.slice(a, b)).join('|');
+  ok('and it gives back the original pieces', cut('He said “up to\n  8,000\u00a0rows”, no more', '"up to 8,000 rows"') === '“up to\n  8,000\u00a0rows”' && cut('un e\u0301xito o\ufb01cial más', 'éxito oficial') === 'e\u0301xito o\ufb01cial' && cut('one two three four', 'one […] three') === 'one|three');
+  ok('with several, the one after the prefix; and none if it is not the same', quoteSpans('a cat. the cat', { exact: 'cat', prefix: 'the ' })[0][0] === 11 && quoteSpans('up to 8,000 rows', { exact: 'up to 9,000 rows' }) === null);
+}
 
 process.stdout.write('a phrase does not start or end half-way through a word or a number\n');
 ok('"5 %" is not in "15 %", nor "rows" in "arrows"', !has('<p>about 15 % of them</p>', '5 % of them') && !has('<p>arrows here</p>', 'rows here'));

@@ -33,6 +33,9 @@ export const quoteMark = (ref) => {
   return createHash('sha256').update(JSON.stringify([ref.URL ?? null, q.exact ?? null, q.prefix ?? null, q.suffix ?? null])).digest('hex').slice(0, 16);
 };
 
+// La captura que deja `tandem-report captures`. Lleva la huella: con otra frase u otro enlace es otra.
+export const captureName = (ref) => `captures/${ref.id}.${quoteMark(ref)}.png`;
+
 // El nivel sale de cinco preguntas de sí o no, en este orden; nadie lo escribe a mano. null: falta alguna.
 export function certaintyLevel(c) {
   if (!isObj(c) || CERTAINTY_KEYS.some((k) => typeof c[k] !== 'boolean')) return null;

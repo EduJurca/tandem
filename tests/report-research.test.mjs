@@ -12,7 +12,7 @@ const TMP = mkdtempSync(join(tmpdir(), 'tandem-research-test-'));
 process.env.TANDEM_DATA_DIR = join(TMP, 'data');
 const { loadReport } = await import('../scripts/report-model.mjs');
 const { renderSite } = await import('../scripts/report-render.mjs');
-const { certaintyLevel, quoteMark } = await import('../scripts/report-research.mjs');
+const { captureName, certaintyLevel, quoteMark } = await import('../scripts/report-research.mjs');
 const { createReportServer } = await import('../scripts/report-server.mjs');
 const { main } = await import('../scripts/report.mjs');
 const COMMAND = fileURLToPath(new URL('../scripts/report.mjs', import.meta.url));
@@ -84,6 +84,20 @@ process.stdout.write('what `refs` found\n');
   ok('if the phrase has changed since, it does not count', /Frase sin comprobar/.test(html()));
   writeFileSync(join(dir, 'refs-check.json'), 'roto');
   ok('a broken file is as if there were none', /Frase sin comprobar/.test(html()));
+}
+
+process.stdout.write('the captures that `captures` leaves\n');
+{
+  const dir = write((r) => { delete r.references[0].custom.capture; });
+  const ref = loadReport(dir).report.references[0];
+  const html = () => renderSite(loadReport(dir))['items.html'];
+  const before = html().includes('src="captures/');
+  writeFileSync(join(dir, captureName(ref)), PNG);
+  ok('are found by their name, without writing them in the data', !before && html().includes(`src="${captureName(ref)}`));
+  const r = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'));
+  r.references[0].custom.quote.exact = 'up to 9,000 rows';
+  writeFileSync(join(dir, 'report.json'), JSON.stringify(r));
+  ok('and stop showing if the phrase changes', !html().includes('src="captures/'));
 }
 
 process.stdout.write('the go-ahead and the decision\n');
